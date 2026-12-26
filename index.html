@@ -63,7 +63,7 @@ function saveSettings(){if(!adminOnly())return;let inc=Number($("bidIncrement").
 function exportData(){let blob=new Blob([JSON.stringify(db,null,2)],{type:"application/json"}),a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download="efootball-auction-backup.json";a.click();URL.revokeObjectURL(a.href)}
 function importData(e){if(!adminOnly())return;let f=e.target.files[0];if(!f)return;let r=new FileReader();r.onload=()=>{try{let x=JSON.parse(r.result);if(!x.teams||!x.players||!x.history||!x.settings)throw 0;db=x;persist();updateLoginTeams();msg("Backup imported.")}catch(_){msg("Invalid backup file.")}};r.readAsText(f);e.target.value=""}
 function resetAll(){if(!adminOnly()||!confirm("This deletes all current teams, players and history. Continue?"))return;db=JSON.parse(JSON.stringify(seed));persist();updateLoginTeams();msg("All demo data reset.")}
-updateLoginTeams();
+uupdateLoginTeams();
 </script>
 <script src="sotp.js"></script>
 <script src="firebase-config.js"></script>
