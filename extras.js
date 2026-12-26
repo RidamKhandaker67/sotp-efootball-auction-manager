@@ -195,3 +195,80 @@ html.light #activeName{text-shadow:none}
     if(!on) text.textContent = "🔒 OFF";
   }, 200);
 })();
+
+/* duplicate player check + team dashboard */
+(function(){
+  const norm = s => s.toLowerCase().replace(/\s+/g, " ").trim();
+  const add = addPlayer;
+  addPlayer = function(){
+    const name = norm($("pName").value);
+    if(name && db.players.some(p => norm(p.name) === name)) return msg("Duplicate: this player is already registered");
+    add();
+  };
+
+  const css = document.createElement("style");
+  css.textContent = `
+#dupWarn{color:var(--red);font-weight:700;margin-bottom:10px}
+#dashStats{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin:14px 0}
+#dashHead{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+#dashHead img{width:70px;height:70px;object-fit:contain}`;
+  document.head.appendChild(css);
+
+  const warn = document.createElement("div");
+  warn.id = "dupWarn";
+  document.querySelector("#playersPage .tablewrap").before(warn);
+
+  const tab = document.createElement("button");
+  tab.className = "tab";
+  tab.dataset.page = "dashPage";
+  tab.textContent = "TEAM DASHBOARD";
+  $("tabs").appendChild(tab);
+  const page = document.createElement("section");
+  page.id = "dashPage";
+  page.className = "page";
+  page.innerHTML = '<div class="card"><div class="field"><label>TEAM</label><select id="dashTeam"></select></div><div id="dashBody"></div></div>';
+  $("historyPage").after(page);
+  tab.addEventListener("click", () => {
+    document.querySelectorAll(".tab").forEach(x => x.classList.toggle("active", x === tab));
+    document.querySelectorAll(".page").forEach(x => x.classList.toggle("active", x === page));
+  });
+
+  const select = $("dashTeam");
+  let drawn = "";
+  const money = n => "৳" + Number(n).toLocaleString("en-IN");
+  const stat = (label, value) => `<div class="stat"><span>${label}</span><strong>${value}</strong></div>`;
+
+  function update(){
+    if(!session.role){ drawn = ""; return; }
+    const count = {};
+    db.players.forEach(p => count[norm(p.name)] = (count[norm(p.name)] || 0) + 1);
+    const dups = [...new Set(db.players.filter(p => count[norm(p.name)] > 1).map(p => p.name))];
+    const warning = dups.length ? "Duplicate players: " + dups.join(", ") : "";
+    if(warn.textContent !== warning) warn.textContent = warning;
+
+    const owner = session.role === "owner";
+    select.parentNode.style.display = owner ? "none" : "";
+    const ids = db.teams.map(t => String(t.id) + t.name).join();
+    if(select.dataset.ids !== ids){
+      const keep = select.value;
+      select.replaceChildren(...db.teams.map(t => new Option(t.name, t.id)));
+      if(db.teams.some(t => String(t.id) === keep)) select.value = keep;
+      select.dataset.ids = ids;
+    }
+    const t = teamBy(owner ? session.team : Number(select.value));
+    if(!t) return;
+    const squad = t.players.map(id => db.players.find(p => p.id === id)).filter(Boolean);
+    const key = JSON.stringify([t, squad]);
+    if(key === drawn) return;
+    drawn = key;
+    const left = t.budget - t.spent;
+    const maxBid = squad.length >= 10 ? 0 : Math.max(0, left - Math.max(0, 6 - squad.length) * 1000);
+    const logo = t.logo || t.name.toLowerCase().replace(/[^a-z0-9]/g,"") + ".png";
+    $("dashBody").innerHTML =
+      `<div id="dashHead"><img src="${esc(logo)}" alt="" onerror="this.remove()"><div><h2 style="margin:0">${esc(t.name)}</h2><span class="muted">Captain: ${esc(t.owner)}</span></div></div>` +
+      `<div id="dashStats">${stat("BUDGET LEFT", money(left))}${stat("SPENT", money(t.spent))}${stat("PLAYERS", squad.length + " / 10")}${stat("STILL NEEDED", Math.max(0, 7 - squad.length))}${stat("MAX BID", money(maxBid))}</div>` +
+      `<div class="list">${squad.map((p, i) => `<div class="item"><strong>${i + 1}. ${esc(p.name)} (Rank ${esc(p.pos)})</strong><span class="tag">${money(p.bid)}</span></div>`).join("") || '<div class="empty">No players yet.</div>'}</div>`;
+  }
+  select.addEventListener("change", update);
+  setInterval(update, 500);
+})();
