@@ -124,15 +124,17 @@ html.light #activeName{text-shadow:none}
 (function(){
   const css = document.createElement("style");
   css.textContent = `
-#timerBox{display:flex;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap;margin:0 0 14px}
-#timerText{font-size:48px;font-weight:700;color:var(--cyan);min-width:150px;text-align:center}
+#timerBox{position:fixed;right:12px;bottom:12px;z-index:50;width:170px;display:none;flex-wrap:wrap;justify-content:center;gap:6px;padding:10px;border:2px solid var(--cyan);border-radius:12px;background:var(--panel)}
+#timerBox .btn{padding:7px 9px;font-size:10px;min-height:0}
+@media(max-width:600px){#timerBox{width:140px;right:8px;bottom:8px}#timerText{font-size:30px!important}}
+#timerText{width:100%;font-size:38px;font-weight:700;color:var(--cyan);text-align:center}
 #timerText.low{color:var(--red)}`;
   document.head.appendChild(css);
   const box = document.createElement("div");
   box.id = "timerBox";
-  box.innerHTML = '<span id="timerText" role="timer"></span><button class="btn green">START</button><button class="btn secondary">PAUSE</button><button class="btn secondary">RESET</button>';
-  $("adminAuctionActions").before(box);
-  const text = $("timerText"), [start, pause, reset] = box.querySelectorAll("button");
+  box.innerHTML = '<span id="timerText" role="timer"></span><button class="btn green">START</button><button class="btn secondary">PAUSE</button><button class="btn secondary">RESET</button><button class="btn secondary"></button>';
+  document.body.appendChild(box);
+  const text = $("timerText"), [start, pause, reset, power] = box.querySelectorAll("button");
 
   const set = document.createElement("div");
   set.innerHTML = '<div class="field"><label>COUNTDOWN TIMER (SECONDS)</label><input id="timerSecs" type="number" min="5" max="600"></div><button class="btn">SAVE TIMER</button><hr style="border-color:var(--line);margin:20px 0">';
@@ -164,14 +166,23 @@ html.light #activeName{text-shadow:none}
   };
   reset.onclick = () => { if(admin()){ delete db.timer; persist(); } };
 
+  power.onclick = () => {
+    if(!admin()) return;
+    db.timerOn = !db.timerOn; delete db.timer; persist();
+  };
+
   let lastBid = "", shown = null;
   setInterval(() => {
     if(!watching && window.firebase && firebase.apps.length){
       watching = true;
       firebase.database().ref(".info/serverTimeOffset").on("value", s => offset = s.val() || 0);
     }
-    if(!session.role){ lastBid = ""; shown = null; return; }
-    [start, pause, reset].forEach(b => b.style.display = admin() ? "" : "none");
+    if(!session.role){ lastBid = ""; shown = null; box.style.display = "none"; return; }
+    box.style.display = "flex";
+    const on = !!db.timerOn;
+    [start, pause, reset].forEach(b => b.style.display = admin() && on ? "" : "none");
+    power.style.display = admin() ? "" : "none";
+    power.textContent = on ? "TURN OFF" : "TURN ON";
     if(shown !== secs()){ shown = secs(); input.value = shown; }
     const p = current();
     const key = p && p.bidTeam ? p.id + "|" + p.bidTeam + "|" + p.bid : "";
@@ -180,6 +191,7 @@ html.light #activeName{text-shadow:none}
     lastBid = p ? key || p.id + "||" : "";
     const s = Math.ceil(left() / 1000);
     text.textContent = p && s === 0 ? "TIME UP" : String(Math.floor(s / 60)).padStart(2, "0") + ":" + String(s % 60).padStart(2, "0");
-    text.classList.toggle("low", !!p && s <= 10);
+    text.classList.toggle("low", on && !!p && s <= 10);
+    if(!on) text.textContent = "🔒 OFF";
   }, 200);
 })();
