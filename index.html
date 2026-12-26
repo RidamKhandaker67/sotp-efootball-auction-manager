@@ -284,7 +284,6 @@ document.getElementById("activePhoto").addEventListener("load",e=>{
     const names=db.teams.filter(t=>isOut(p,t)).map(t=>t.name);
     $("outList").textContent=names.length?"OUT: "+names.join(", "):"";
   };
-  $("bidTeam").addEventListener("change",()=>render());
   render();
 })();
 </script>
@@ -298,5 +297,44 @@ window.deselectPlayer=function(){
   p.bid=p.base;p.bidTeam=null;db.active=null;
   persist();msg(p.name+" deselect hoyeche");
 };
+</script>
+<script>
+// admin team delete
+(function(){
+  const draw=render;
+  render=function(){
+    draw();
+    if(session.role!=="admin")return;
+    [...$("teamDetails").children].forEach((card,i)=>{
+      const t=db.teams[i];
+      if(t)card.insertAdjacentHTML("beforeend",` <button class="btn red" style="margin-top:10px" onclick="deleteTeam(${t.id})">DELETE TEAM</button>`);
+    });
+  };
+  window.deleteTeam=function(id){
+    if(!adminOnly())return;
+    const t=teamBy(id);
+    if(!t)return;
+    if(db.teams.length<2)return msg("Shesh team delete kora jabe na");
+    if(!confirm(t.name+" delete korben? Oi team er "+t.players.length+" jon player abar available hobe."))return;
+    db.players.forEach(p=>{
+      if(p.team===id||t.players.includes(p.id)){p.status="available";p.team=null;p.bidTeam=null;p.bid=p.base}
+      else if(p.bidTeam===id){p.bidTeam=null;p.bid=p.base}
+    });
+    db.teams=db.teams.filter(x=>x.id!==id);
+    persist();updateLoginTeams();msg(t.name+" delete hoyeche");
+  };
+  render();
+})();
+</script>
+<script>
+// screen refresh holeo admin er select kora team thakbe
+(function(){
+  const draw=render;
+  render=function(){
+    const sel=$("bidTeam"), v=sel.value;
+    draw();
+    if([...sel.options].some(o=>o.value===v))sel.value=v;
+  };
+})();
 </script>
 </body></html>
