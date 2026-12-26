@@ -149,4 +149,23 @@ document.getElementById("activePhoto").addEventListener("load",e=>{
   i.classList.toggle("regcard",Math.abs(i.naturalWidth/i.naturalHeight-1638/2048)<0.005);
 },true);
 </script>
+<style>
+.toast.error{background:#ff2d55;color:#fff;bottom:auto;top:40%;font-size:18px;padding:18px 28px;white-space:nowrap;box-shadow:0 0 35px rgba(255,45,85,.7)}
+.toast.error.show{animation:errpop .35s ease-out}
+@keyframes errpop{0%{transform:translateX(-50%) scale(.5)}70%{transform:translateX(-50%) scale(1.12)}100%{transform:translateX(-50%) scale(1)}}
+#loginPin.wrong{border-color:#ff2d55;box-shadow:0 0 12px rgba(255,45,85,.7)}
+</style>
+<script>
+// vul password hole lal popup
+(function(){
+  const base=msg;
+  msg=function(s){
+    const bad=/^(Password bhul|Incorrect)/.test(s);
+    $("toast").classList.toggle("error",bad);
+    $("loginPin").classList.toggle("wrong",bad);
+    base(bad?"❌ Incorrect password":s);
+  };
+  $("loginPin").addEventListener("input",()=>$("loginPin").classList.remove("wrong"));
+})();
+</script>
 </body></html>
