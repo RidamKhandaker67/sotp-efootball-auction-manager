@@ -66,7 +66,7 @@
     if(!session.role) return;
     $("teamDetails").innerHTML = db.teams.map(t => {
       const list = t.players.map(id => db.players.find(p => p.id === id)).filter(Boolean)
-        .map(p => `<div class="item"><strong>${esc(p.name)} (${esc(p.pos)})</strong><span class="tag">${cash(p.bid)}</span></div>`).join("");
+        .map((p, i) => `<div class="item"><strong>${i + 1}. ${esc(p.name)} (${esc(p.pos)})</strong><span class="tag">${cash(p.bid)}</span></div>`).join("");
       return `<div class="item" style="display:block"><div class="teamtop"><strong>${esc(t.name)}</strong><span class="cash">${cash(t.budget - t.spent)} left</span></div><small>${t.players.length} player signed</small><div class="list" style="margin-top:10px">${list || '<span class="muted">No players yet.</span>'}</div></div>`;
     }).join("");
     $("playersTable").innerHTML = db.players.map(p => {
