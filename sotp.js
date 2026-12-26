@@ -142,7 +142,7 @@ document.addEventListener("click", e => {
     draw();
     if(session.role === "owner"){
       const t = teamBy(session.team);
-      $("welcomeText").textContent = "WELCOME • " + t.owner.toUpperCase() + " • " + t.name;
+      $("welcomeText").textContent = "Welcome • " + t.owner.toUpperCase() + " • " + t.name;
     }
   };
 })();
@@ -172,3 +172,38 @@ document.addEventListener("click", e => {
 })();
 db.teams.forEach(t => { if(captainNames[t.name]) t.owner = captainNames[t.name]; });
 [...$("loginTeam").options].forEach(o => { const t = teamBy(Number(o.value)); if(t) o.textContent = t.name + " • " + t.owner; });
+
+(function(){
+  const input = document.createElement("input");
+  input.id = "pPos";
+  input.placeholder = "COBEG rank";
+  $("pPos").parentNode.querySelector("label").textContent = "COBEG RANK";
+  $("pPos").replaceWith(input);
+  document.querySelector("#playersPage th:nth-child(3)").textContent = "COBEG RANK";
+  const draw = render, add = addPlayer;
+  render = function(){
+    draw();
+    $("activeMeta").textContent = $("activeMeta").textContent.replace("Position:", "COBEG Rank:");
+  };
+  addPlayer = function(){
+    const count = db.players.length;
+    add();
+    if(db.players.length > count) input.value = "";
+  };
+})();
+
+(function(){
+  const style = document.createElement("style");
+  style.textContent = "#playersPage th:nth-child(2),#playersPage td:nth-child(2){display:none}";
+  document.head.appendChild(style);
+  $("pGame").parentNode.style.display = "none";
+  const draw = render;
+  render = function(){
+    draw();
+    $("activeMeta").textContent = $("activeMeta").textContent.replace(/^Game ID: .*? • (?=COBEG)/, "");
+    const free = db.players.filter(p => p.status === "available");
+    document.querySelectorAll("#availableList .item small").forEach((el, i) => {
+      el.textContent = "Rank " + free[i].pos + " • Base " + cash(free[i].base);
+    });
+  };
+})();
