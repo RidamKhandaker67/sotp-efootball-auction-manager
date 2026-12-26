@@ -65,10 +65,14 @@ function importData(e){if(!adminOnly())return;let f=e.target.files[0];if(!f)retu
 function resetAll(){if(!adminOnly()||!confirm("This deletes all current teams, players and history. Continue?"))return;db=JSON.parse(JSON.stringify(seed));persist();updateLoginTeams();msg("All demo data reset.")}
 updateLoginTeams();
 </script>
+<script>
+function minP(){return db.minPlayers||7}
+function maxP(){return db.maxPlayers||10}
+</script>
 <script src="sotp.js"></script>
 <script>
 (function(){
-  const MIN=7, MAX=10, BASE=1000, BUDGET=100000, STEPS=[500,1000,5000];
+  const BASE=1000, BUDGET=100000, STEPS=[500,1000,5000];
   const draw=render;
   render=function(){
     db.settings.increment=BASE;
@@ -79,10 +83,10 @@ updateLoginTeams();
     const own=session.role==="owner"&&teamBy(session.team), sel=$("bidTeam");
     if(own){sel.innerHTML=`<option value="${own.id}">${esc(own.name)} · ${cash(own.budget-own.spent)}</option>`;}
     sel.disabled=!!own;
-    document.querySelector("#bidPanel .head span").textContent="Max "+MAX+" player";
+    document.querySelector("#bidPanel .head span").textContent="Max "+maxP()+" player";
     $("interestBtn").disabled=!current()||!!current().bidTeam;
     document.querySelectorAll("#bidPanel button[onclick^=placeBid]:not(#interestBtn)").forEach((b,i)=>{b.textContent="+"+STEPS[i];b.disabled=STEPS[i]===5000&&!(current()&&current().bid>=5000)});
-    document.querySelectorAll("#budgetGrid .team small").forEach((el,i)=>{const t=db.teams[i];el.textContent=t.owner+" • "+t.players.length+"/"+MAX+" signed (min "+MIN+")"});
+    document.querySelectorAll("#budgetGrid .team small").forEach((el,i)=>{const t=db.teams[i];el.textContent=t.owner+" • "+t.players.length+"/"+maxP()+" signed (min "+minP()+")"});
     if(session.role==="admin")[...$("playersTable").rows].forEach((row,i)=>{
       const p=db.players[i];
       if(p&&p.status==="unsold")row.lastElementChild.insertAdjacentHTML("afterbegin",`<button class="btn green" onclick="relist(${p.id})">BID AGAIN</button> `);
@@ -123,12 +127,12 @@ updateLoginTeams();
     const p=current(),t=teamBy(Number($("bidTeam").value));
     if(!p)return msg("Select a player first.");
     if(!t)return msg("No team available.");
-    if(t.players.length>=MAX)return msg(t.name+" already has "+MAX+" players");
+    if(t.players.length>=maxP())return msg(t.name+" already has "+maxP()+" players");
     if(p.bidTeam===t.id)return msg("This team is already the highest bidder.");
     if(step===5000&&p.bid<5000)return msg("+5000 bidding opens once the bid reaches 5000");
     if(step===0&&p.bidTeam)return msg("Interest is closed, bid +500 or more");
-    const next=p.bid+step, max=t.budget-t.spent-Math.max(0,MIN-t.players.length-1)*BASE;
-    if(next>max)return msg("Max bid "+cash(Math.max(0,max))+" (min "+MIN+" player rule)");
+    const next=p.bid+step, max=t.budget-t.spent-Math.max(0,minP()-t.players.length-1)*BASE;
+    if(next>max)return msg("Max bid "+cash(Math.max(0,max))+" (min "+minP()+" player rule)");
     p.bid=next;p.bidTeam=t.id;
     db.history.unshift({type:"BID",player:p.name,detail:t.name+" placed a bid",price:next,time:Date.now()});
     persist();msg(t.name+" bid "+cash(next));
@@ -138,7 +142,7 @@ updateLoginTeams();
 })();
 </script>
 <script src="firebase-config.js"></script>
-<script src="live.js?v=8"></script>
+<script src="live.js?v=9"></script>
 <style>
 .player-stage{grid-template-columns:190px 1fr}.photo{width:190px;height:220px;position:relative}
 .photo img.regcard{position:absolute;max-width:none;width:433.33%;height:468.65%;left:-297.62%;top:-273.46%;object-fit:fill}
@@ -721,7 +725,7 @@ window.deselectPlayer=function(){
     if(!sold(p)||!to)return msg("Select a sold player and a team");
     const from=teamBy(p.team);
     if(from.id===to.id)return msg("Player is already in this team");
-    if(to.players.length>=10)return msg(to.name+" already has 10 players");
+    if(to.players.length>=maxP())return msg(to.name+" already has "+maxP()+" players");
     if(left(to)<p.bid)return msg(to.name+" does not have enough budget");
     if(!confirm("Move "+p.name+" from "+from.name+" to "+to.name+"?"))return;
     take(p,from);give(p,to);log("TRANSFER",p.name,from.name+" → "+to.name,p.bid);
