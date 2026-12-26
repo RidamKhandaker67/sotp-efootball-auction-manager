@@ -1,0 +1,65 @@
+{
+  "settings": {
+    "name": "SAINTS OF THE PITCH",
+    "increment": 10000
+  },
+  "teams": [
+    {
+      "id": 1,
+      "name": "AB WARRIORS",
+      "owner": "Owner 01",
+      "pin": "0000",
+      "budget": 1000000,
+      "spent": 0,
+      "players": []
+    },
+    {
+      "id": 2,
+      "name": "AURA FARMER",
+      "owner": "Owner 02",
+      "pin": "0000",
+      "budget": 1000000,
+      "spent": 0,
+      "players": []
+    },
+    {
+      "id": 3,
+      "name": "GOAT7",
+      "owner": "Owner 03",
+      "pin": "0000",
+      "budget": 1000000,
+      "spent": 0,
+      "players": []
+    },
+    {
+      "id": 4,
+      "name": "DARK EMPIRE",
+      "owner": "Owner 04",
+      "pin": "0000",
+      "budget": 1000000,
+      "spent": 0,
+      "players": []
+    },
+    {
+      "id": 5,
+      "name": "TEAM ALPHA",
+      "owner": "Owner 05",
+      "pin": "0000",
+      "budget": 1000000,
+      "spent": 0,
+      "players": []
+    },
+    {
+      "id": 6,
+      "name": "VALVET HARRIERS",
+      "owner": "Owner 06",
+      "pin": "0000",
+      "budget": 1000000,
+      "spent": 0,
+      "players": []
+    }
+  ],
+  "players": [],
+  "history": [],
+  "active": null
+}

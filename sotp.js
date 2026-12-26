@@ -1,0 +1,114 @@
+(function(){
+  const original = render;
+  const file = t => t.logo || t.name.toLowerCase().replace(/[^a-z0-9]/g,"") + ".png";
+  function add(el){
+    const t = db.teams.find(x => x.name === el.textContent.trim());
+    if(!t) return;
+    const img = new Image();
+    img.src = file(t);
+    img.alt = "";
+    img.style.cssText = "width:28px;height:28px;object-fit:contain;vertical-align:middle;margin-right:7px";
+    img.onerror = () => img.remove();
+    el.prepend(img);
+  }
+  render = function(){
+    original();
+    document.querySelectorAll("#budgetGrid .teamtop b, #teamDetails .teamtop strong, #highBidder, #playersTable td:nth-child(6)").forEach(add);
+  };
+  render();
+})();
+(function(){
+  const MIN = 6, BASE = 10000;
+  const bid = placeBid, draw = render;
+  placeBid = function(){
+    const p = current(), t = teamBy(Number($("bidTeam").value));
+    if(p && t){
+      const next = p.bid + Number(db.settings.increment);
+      const keep = Math.max(0, MIN - t.players.length - 1) * BASE;
+      if(next > t.budget - t.spent - keep)
+        return msg("Max bid " + cash(Math.max(0, t.budget - t.spent - keep)) + " (6 player niyom)");
+    }
+    bid();
+  };
+  render = function(){
+    draw();
+    const step = cash(db.settings.increment);
+    document.querySelector("#bidPanel .head span").textContent = "Minimum increment: " + step;
+    document.querySelector("#bidPanel button").textContent = "CONFIRM BID +" + step;
+    const b = document.querySelectorAll("#adminAuctionActions button");
+    b[0].textContent = "− " + step;
+    b[1].textContent = "+ " + step;
+    document.querySelectorAll("#budgetGrid .team").forEach((el,i) => {
+      const n = db.teams[i].players.length;
+      el.querySelector("small").textContent = db.teams[i].owner + " • " + n + "/" + MIN + " signed";
+    });
+  };
+  $("pPrice").value = BASE;
+  render();
+})();
+(function(){
+  const draw = render, enter = login, fill = updateLoginTeams;
+  const load = () => fetch("data.json?t=" + Date.now()).then(r => r.ok ? r.json() : null).catch(() => null);
+  const own = () => { try { return JSON.parse(localStorage.getItem("ea_full_db")) } catch(e) { return null } };
+  async function pick(){
+    if($("loginRole").value === "owner"){ db = await load() || own() || db }
+    else { db = own() || db }
+  }
+  updateLoginTeams = async function(){ await pick(); fill(); };
+  login = async function(){
+    const chosen = $("loginTeam").value;
+    await pick();
+    if($("loginRole").value === "owner"){ fill(); $("loginTeam").value = chosen; }
+    enter();
+  };
+  render = function(){
+    draw();
+    if(!session.role) return;
+    $("teamDetails").innerHTML = db.teams.map(t => {
+      const list = t.players.map(id => db.players.find(p => p.id === id)).filter(Boolean)
+        .map(p => `<div class="item"><strong>${esc(p.name)} (${esc(p.pos)})</strong><span class="tag">${cash(p.bid)}</span></div>`).join("");
+      return `<div class="item" style="display:block"><div class="teamtop"><strong>${esc(t.name)}</strong><span class="cash">${cash(t.budget - t.spent)} left</span></div><small>${t.players.length} player signed</small><div class="list" style="margin-top:10px">${list || '<span class="muted">No players yet.</span>'}</div></div>`;
+    }).join("");
+    $("playersTable").innerHTML = db.players.map(p => {
+      const t = teamBy(p.team);
+      const action = session.role === "admin" && p.status !== "sold" ? `<button class="btn secondary" onclick="deletePlayer(${p.id})">DELETE</button>` : "—";
+      return `<tr><td><b>${esc(p.name)}</b></td><td>${esc(p.game || "—")}</td><td>${esc(p.pos)}</td><td>${cash(p.base)}</td><td><span class="tag">${esc(p.status.toUpperCase())}</span></td><td>${t ? esc(t.name) : "—"}</td><td>${action}</td></tr>`;
+    }).join("");
+    document.querySelectorAll("#teamDetails .teamtop strong, #playersTable td:nth-child(6)").forEach(el => {
+      const t = db.teams.find(x => x.name === el.textContent.trim());
+      if(!t) return;
+      const img = new Image();
+      img.src = t.logo || t.name.toLowerCase().replace(/[^a-z0-9]/g,"") + ".png";
+      img.style.cssText = "width:28px;height:28px;object-fit:contain;vertical-align:middle;margin-right:7px";
+      img.onerror = () => img.remove();
+      el.prepend(img);
+    });
+  };
+})();
+
+document.addEventListener("click", e => {
+  const el = e.target.closest("#budgetGrid .team, #playersTable td:nth-child(6), #highBidder");
+  if(!el) return;
+  const name = (el.querySelector("b") && el.id !== "highBidder" ? el.querySelector("b") : el).textContent.trim();
+  const i = db.teams.findIndex(t => t.name === name);
+  if(i < 0) return;
+  document.querySelector(".tab[data-page='teamsPage']").click();
+  [...document.getElementById("teamDetails").children].forEach((c, n) => c.style.borderColor = n === i ? "#22e4ff" : "");
+  document.getElementById("teamDetails").children[i].scrollIntoView({behavior:"smooth", block:"center"});
+});
+
+(function(){
+  const fix = () => {
+    const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    let n;
+    while((n = w.nextNode())){
+      if(n.parentNode.tagName === "SCRIPT") continue;
+      const s = n.nodeValue
+        .replace(/([\d,]+) coins/g, (m, x) => "৳" + Number(x.replace(/,/g,"")).toLocaleString("en-IN"))
+        .replace("(COINS)", "(৳)");
+      if(s !== n.nodeValue) n.nodeValue = s;
+    }
+  };
+  new MutationObserver(fix).observe(document.body, {childList:true, subtree:true, characterData:true});
+  fix();
+})();
