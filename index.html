@@ -474,4 +474,85 @@ window.deselectPlayer=function(){
   };
 })();
 </script>
+<script>
+// LUCKY WHEEL: random player
+(function(){
+  const tab=document.createElement("button");
+  tab.className="tab";tab.textContent="LUCKY WHEEL";tab.dataset.page="wheelPage";
+  document.querySelector(".tab[data-page='playersPage']").before(tab);
+  const page=document.createElement("section");
+  page.id="wheelPage";page.className="page";
+  page.innerHTML='<div class="card" style="text-align:center"><h3>LUCKY WHEEL</h3><div style="font-size:34px;color:var(--red);line-height:1">▼</div><canvas id="wheel" width="600" height="600" style="width:100%;max-width:520px"></canvas><h2 id="wheelName" style="color:var(--gold);min-height:36px"></h2><button class="btn adminOnly" id="spinBtn">SPIN</button> <button class="btn green adminOnly" id="useBtn" disabled>AUCTION E NIN</button></div>';
+  $("playersPage").before(page);
+  tab.onclick=()=>{
+    document.querySelectorAll(".tab,.page").forEach(e=>e.classList.remove("active"));
+    tab.classList.add("active");page.classList.add("active");
+  };
+  document.querySelectorAll(".tab").forEach(t=>{if(t!==tab)t.addEventListener("click",()=>{tab.classList.remove("active");page.classList.remove("active")})});
+
+  const colors=["#22e4ff","#8b5cf6","#ff3d7f","#ffc83d","#c6ff3d"];
+  let rot=0,busy=false,shown=null,winner=null;
+  function paint(list){
+    const g=$("wheel").getContext("2d");
+    if(!g)return;
+    g.clearRect(0,0,600,600);
+    const a=2*Math.PI/Math.max(1,list.length);
+    g.save();g.translate(300,300);g.rotate(rot);
+    list.forEach((p,i)=>{
+      g.beginPath();g.moveTo(0,0);g.arc(0,0,295,i*a,(i+1)*a);g.closePath();
+      g.fillStyle=colors[i%colors.length];g.fill();
+      g.save();g.rotate((i+.5)*a);
+      g.fillStyle="#07060f";g.textAlign="right";g.textBaseline="middle";
+      g.font="700 "+Math.max(10,Math.min(24,a*200))+"px 'Chakra Petch',sans-serif";
+      g.fillText(p.name,282,0,210);g.restore();
+    });
+    g.beginPath();g.arc(0,0,44,0,7);g.fillStyle="#130f26";g.fill();
+    g.restore();
+  }
+  const available=()=>db.players.filter(p=>p.status==="available");
+  function run(spin){
+    const list=spin.ids.map(id=>db.players.find(p=>p.id===id)).filter(Boolean);
+    const i=list.findIndex(p=>p.id===spin.win);
+    if(i<0)return;
+    busy=true;winner=null;$("wheelName").textContent="";$("spinBtn").disabled=$("useBtn").disabled=true;
+    const a=2*Math.PI/list.length, end=12*Math.PI-Math.PI/2-(i+.5)*a, start=Date.now();
+    const step=()=>{
+      const t=Math.min(1,(Date.now()-start)/5000);
+      rot=end*(1-Math.pow(1-t,3));paint(list);
+      if(t<1)return setTimeout(step,16);
+      busy=false;winner=spin.win;shown=list;
+      $("wheelName").textContent="🎉 "+list[i].name+" • Rank "+list[i].pos;
+      $("spinBtn").disabled=false;$("useBtn").disabled=false;
+    };
+    step();
+  }
+  let last=db.spin?.n||0;
+  $("spinBtn").onclick=()=>{
+    if(!adminOnly()||busy)return;
+    const list=available();
+    if(!list.length)return msg("Kono available player nai");
+    db.spin={n:Date.now(),ids:list.map(p=>p.id),win:list[Math.floor(Math.random()*list.length)].id};
+    persist();
+  };
+  $("useBtn").onclick=()=>{
+    if(!adminOnly()||!winner)return;
+    const p=db.players.find(x=>x.id===winner);
+    if(!p||p.status!=="available")return msg("Ei player ar available na");
+    selectPlayer(p.id);
+    document.querySelector(".tab[data-page='auctionPage']").click();
+  };
+  const draw=render;
+  render=function(){
+    draw();
+    const spin=db.spin;
+    if(spin&&spin.n!==last){
+      last=spin.n;
+      if(Math.abs(Date.now()-spin.n)<60000)return run(spin);
+    }
+    if(!busy)paint(winner&&shown?shown:available());
+  };
+  tab.addEventListener("click",()=>render());
+  render();
+})();
+</script>
 </body></html>
