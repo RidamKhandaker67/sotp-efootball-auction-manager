@@ -12,7 +12,7 @@
   window.liveMode = true;
   const auth = firebase.auth(), base = firebase.database();
   const slug = t => t.name.toLowerCase().replace(/[^a-z0-9]/g,"");
-  const fail = () => msg("Firebase error. Setup check korun.");
+  const fail = () => msg("Firebase error. Check the setup.");
   const enter = login, save = persist, adminBid = placeBid;
   let lastBid = null, synced = "";
   // 7 jon minimum (1000 kore taka joma thakbe), 10 jon maximum
@@ -42,7 +42,7 @@
   }
   window.liveOut = {};
   base.ref("out").on("value", s => { window.liveOut = s.val() || {}; render(); apply(); });
-  window.sendOut = (team, id) => base.ref("out/" + team).set(id).then(() => msg("OUT")).catch(() => msg("OUT hoy ni"));
+  window.sendOut = (team, id) => base.ref("out/" + team).set(id).then(() => msg("OUT")).catch(() => msg("Could not go OUT"));
   window.clearOut = id => Object.keys(window.liveOut).forEach(k => { if(!id || window.liveOut[k] === id) base.ref("out/" + k).remove().catch(fail); });
   base.ref("bid").on("value", s => { lastBid = s.val(); apply(); });
   base.ref("state").on("value", s => {
@@ -60,7 +60,7 @@
     const team = teamBy(Number($("loginTeam").value));
     const email = (role === "admin" ? "admin" : slug(team)) + "@sotp.app";
     try { await auth.signInWithEmailAndPassword(email, pass); }
-    catch(e) { return msg("Password bhul"); }
+    catch(e) { return msg("Incorrect password"); }
     if(role === "admin") $("loginPin").value = "1234";
     else team.pin = pass;
     // admin dhukar age Firebase er latest data nei, jate purono data overwrite na kore
@@ -78,15 +78,15 @@
   placeBid = function(step = 1000){
     if(session.role === "admin") return adminBid(step);
     const p = current(), t = teamBy(session.team);
-    if(!p) return msg("Ekhon kono player auction-e nei");
-    if(t.players.length >= 10) return msg("Apnar team-e 10 jon full");
-    if(p.bidTeam === t.id) return msg("Apnar bid-i ekhon highest");
+    if(!p) return msg("No player is in the auction");
+    if(t.players.length >= 10) return msg("Your team already has 10 players");
+    if(p.bidTeam === t.id) return msg("Your bid is already the highest");
     if(step === 5000 && p.bid < 5000) return msg("+5000 bid 5000 howar por");
-    if(step === 0 && p.bidTeam) return msg("Interest shesh, ekhon +500 ba beshi bid din");
+    if(step === 0 && p.bidTeam) return msg("Interest is closed, bid +500 or more");
     const amount = p.bid + step;
     if(amount > limit(t)) return msg("Max bid " + cash(Math.max(0, limit(t))));
     base.ref("bid").set({player:p.id, team:slug(t), amount})
       .then(() => msg("Bid " + cash(amount)))
-      .catch(() => msg("Bid hoy ni: budget sesh ba onno keu age bid koreche"));
+      .catch(() => msg("Bid failed: not enough budget or someone bid first"));
   };
 })();
