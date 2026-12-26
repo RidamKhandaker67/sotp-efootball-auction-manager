@@ -337,4 +337,36 @@ window.deselectPlayer=function(){
   };
 })();
 </script>
+<script>
+// create team er sathe logo upload
+(function(){
+  const btn=document.querySelector('[onclick="addTeam()"]');
+  btn.insertAdjacentHTML("beforebegin",'<div class="field"><label>TEAM LOGO</label><input type="file" id="tLogo" accept="image/*"></div>');
+  let logo="";
+  $("tLogo").addEventListener("change",e=>{
+    logo="";
+    const f=e.target.files[0];
+    if(!f)return;
+    const url=URL.createObjectURL(f), img=new Image();
+    img.onload=()=>{
+      // choto kore rakha hoy, jate data boro na hoy
+      const k=Math.min(1,128/Math.max(img.width,img.height)), c=document.createElement("canvas");
+      c.width=Math.round(img.width*k);c.height=Math.round(img.height*k);
+      c.getContext("2d").drawImage(img,0,0,c.width,c.height);
+      logo=c.toDataURL("image/png");URL.revokeObjectURL(url);msg("Logo ready");
+    };
+    img.onerror=()=>msg("Ei file ta chobi na");
+    img.src=url;
+  });
+  const add=addTeam;
+  addTeam=function(){
+    const n=db.teams.length;
+    add();
+    if(db.teams.length>n){
+      if(logo){db.teams[db.teams.length-1].logo=logo;persist()}
+      logo="";$("tLogo").value="";
+    }
+  };
+})();
+</script>
 </body></html>
