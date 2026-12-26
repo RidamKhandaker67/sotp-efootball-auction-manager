@@ -362,3 +362,42 @@ html.light #activeName{text-shadow:none}
     if(key !== shown){ shown = key; min.value = minP(); max.value = maxP(); render(); }
   }, 500);
 })();
+
+/* change my password */
+(function(){
+  const open = document.createElement("button");
+  open.className = "btn secondary";
+  open.id = "passOpen";
+  open.textContent = "PASSWORD";
+  open.style.display = "none";
+  $("logoutBtn").before(open);
+
+  const box = document.createElement("div");
+  box.className = "card";
+  box.style.cssText = "display:none;position:fixed;top:80px;right:10px;z-index:120;width:min(300px,92vw)";
+  box.innerHTML = '<div class="field"><label>CURRENT PASSWORD</label><input type="password" autocomplete="current-password"></div><div class="field"><label>NEW PASSWORD (AT LEAST 6 CHARACTERS)</label><input type="password" autocomplete="new-password"></div><div class="field"><label>NEW PASSWORD AGAIN</label><input type="password" autocomplete="new-password"></div><button class="btn">CHANGE</button> <button class="btn ghost">CLOSE</button>';
+  document.body.appendChild(box);
+  const [now, next, again] = box.querySelectorAll("input"), [save, close] = box.querySelectorAll("button");
+  const hide = () => { box.style.display = "none"; now.value = next.value = again.value = ""; };
+  open.onclick = () => { box.style.display === "none" ? box.style.display = "block" : hide(); };
+  close.onclick = hide;
+
+  save.onclick = async () => {
+    const user = firebase.auth().currentUser;
+    if(!user) return msg("Log in again first");
+    if(next.value.length < 6) return msg("New password needs at least 6 characters");
+    if(next.value !== again.value) return msg("New passwords do not match");
+    try {
+      await user.reauthenticateWithCredential(firebase.auth.EmailAuthProvider.credential(user.email, now.value));
+    } catch(e) { return msg("Current password is incorrect"); }
+    try { await user.updatePassword(next.value); }
+    catch(e) { return msg("Could not change password: " + (e.code || e.message)); }
+    hide(); msg("Password changed");
+  };
+
+  setInterval(() => {
+    const show = session.role === "admin" && !!window.liveMode;
+    open.style.display = show ? "" : "none";
+    if(!show) hide();
+  }, 500);
+})();
