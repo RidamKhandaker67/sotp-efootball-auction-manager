@@ -125,7 +125,7 @@ updateLoginTeams();
     if(!t)return msg("No team available.");
     if(t.players.length>=MAX)return msg(t.name+" already has "+MAX+" players");
     if(p.bidTeam===t.id)return msg("This team is already the highest bidder.");
-    if(step===5000&&p.bid<5000)return msg("+5000 bid 5000 howar por");
+    if(step===5000&&p.bid<5000)return msg("+5000 bidding opens once the bid reaches 5000");
     if(step===0&&p.bidTeam)return msg("Interest is closed, bid +500 or more");
     const next=p.bid+step, max=t.budget-t.spent-Math.max(0,MIN-t.players.length-1)*BASE;
     if(next>max)return msg("Max bid "+cash(Math.max(0,max))+" (min "+MIN+" player rule)");
@@ -138,7 +138,7 @@ updateLoginTeams();
 })();
 </script>
 <script src="firebase-config.js"></script>
-<script src="live.js?v=7"></script>
+<script src="live.js?v=8"></script>
 <style>
 .player-stage{grid-template-columns:190px 1fr}.photo{width:190px;height:220px;position:relative}
 .photo img.regcard{position:absolute;max-width:none;width:433.33%;height:468.65%;left:-297.62%;top:-273.46%;object-fit:fill}

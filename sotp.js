@@ -26,7 +26,7 @@
       const next = p.bid + Number(db.settings.increment);
       const keep = Math.max(0, MIN - t.players.length - 1) * BASE;
       if(next > t.budget - t.spent - keep)
-        return msg("Max bid " + cash(Math.max(0, t.budget - t.spent - keep)) + " (6 player niyom)");
+        return msg("Max bid " + cash(Math.max(0, t.budget - t.spent - keep)) + " (minimum player rule)");
     }
     bid();
   };
