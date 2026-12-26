@@ -112,3 +112,16 @@ document.addEventListener("click", e => {
   new MutationObserver(fix).observe(document.body, {childList:true, subtree:true, characterData:true});
   fix();
 })();
+
+(function(){
+  const demo = ["Thunder FC","Shadow United","Velocity XI","Elite Strikers"];
+  if(!db.teams.every(t => demo.includes(t.name))) return;
+  const names = ["AB WARRIORS","AURA FARMER","GOAT7","DARK EMPIRE","TEAM ALPHA","VALVET HARRIERS"];
+  db.teams = names.map((name,i) => ({id:i+1, name, owner:"Owner 0"+(i+1), pin:"0000", budget:1000000, spent:0, players:[]}));
+  db.players = db.players.filter(p => ![101,102,103].includes(p.id)).map(p => Object.assign(p, {status:"available", team:null, bidTeam:null, bid:p.base}));
+  db.settings = {name:"SAINTS OF THE PITCH", increment:10000};
+  db.history = [];
+  db.active = null;
+  persist();
+  updateLoginTeams();
+})();
