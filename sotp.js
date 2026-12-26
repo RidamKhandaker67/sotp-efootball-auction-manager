@@ -51,6 +51,7 @@
   const load = () => fetch("data.json?t=" + Date.now()).then(r => r.ok ? r.json() : null).catch(() => null);
   const own = () => { try { return JSON.parse(localStorage.getItem("ea_full_db")) } catch(e) { return null } };
   async function pick(){
+    if(window.liveMode) return;
     if($("loginRole").value === "owner"){ db = await load() || own() || db }
     else { db = own() || db }
   }

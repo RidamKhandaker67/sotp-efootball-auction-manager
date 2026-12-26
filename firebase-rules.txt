@@ -1,0 +1,10 @@
+{
+  "rules": {
+    "state": { ".read": true, ".write": "auth.token.email === 'admin@sotp.app'" },
+    "auction": { ".read": true, ".write": "auth.token.email === 'admin@sotp.app'" },
+    "bid": {
+      ".read": true,
+      ".write": "auth != null && (auth.token.email === 'admin@sotp.app' || (newData.exists() && auth.token.email === newData.child('team').val() + '@sotp.app' && newData.child('player').val() === root.child('auction/active').val() && newData.child('amount').val() === root.child('auction/bid').val() + root.child('auction/inc').val() && root.child('auction/leader').val() !== newData.child('team').val() && newData.child('amount').val() <= root.child('auction/max/' + newData.child('team').val()).val() && (!data.exists() || data.child('player').val() !== newData.child('player').val() || data.child('amount').val() < newData.child('amount').val())))"
+    }
+  }
+}
