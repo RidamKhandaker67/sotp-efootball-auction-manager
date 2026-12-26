@@ -20,7 +20,7 @@
 <div class="layout"><div>
 <div class="card auction"><div class="head"><span class="live" id="auctionStatus">AUCTION READY</span><span class="muted" id="playerCounter">NO PLAYER SELECTED</span></div><div class="player-stage"><div class="photo" id="activePhoto">⚽</div><div class="player"><h2 id="activeName">Select a player</h2><p id="activeMeta">Choose an available player to start bidding.</p><div class="prices"><div><span>BASE PRICE</span><b id="activeBase">—</b></div><div><span>CURRENT BID</span><b id="activeBid">—</b></div></div></div></div><div class="auction-actions" id="adminAuctionActions"><button class="btn secondary" onclick="adjustBid(-1)">− 10</button><button class="btn" onclick="adjustBid(1)">+ 10</button><button class="btn green" onclick="sellPlayer()">MARK SOLD</button><button class="btn red" onclick="markUnsold()">MARK UNSOLD</button><span class="highbid">HIGHEST BIDDER <b id="highBidder">—</b></span></div><div class="notice">Select a registered player, choose a team from the bidding panel and place bids. Admin confirms SOLD or UNSOLD.</div></div>
 <div class="card"><div class="head"><h3>AVAILABLE PLAYERS</h3><span class="muted">Select a player to auction</span></div><div class="list" id="availableList"></div></div></div>
-<div><div class="card" id="bidPanel"><div class="head"><h3>PLACE A BID</h3><span class="muted">Minimum increment: 10</span></div><div class="field"><label>SELECT TEAM</label><select id="bidTeam"></select></div><button class="btn" style="width:100%" onclick="placeBid()">CONFIRM BID +10</button><p class="notice">A team cannot bid against itself. The team must have enough remaining budget.</p></div><div class="card"><div class="head"><h3>TEAM BUDGETS</h3><span class="muted">Remaining balance</span></div><div class="teamgrid" id="budgetGrid"></div></div></div></div></section>
+<div><div class="card" id="bidPanel"><div class="head"><h3>PLACE A BID</h3><span class="muted">Minimum increment: 10</span></div><div class="field"><label>SELECT TEAM</label><select id="bidTeam"></select></div><div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px"><button class="btn" onclick="placeBid(1000)">+1000</button><button class="btn" onclick="placeBid(5000)">+5000</button><button class="btn" onclick="placeBid(10000)">+10000</button></div><p class="notice">A team cannot bid against itself. The team must have enough remaining budget.</p></div><div class="card"><div class="head"><h3>TEAM BUDGETS</h3><span class="muted">Remaining balance</span></div><div class="teamgrid" id="budgetGrid"></div></div></div></div></section>
 <section id="playersPage" class="page"><div class="layout"><div class="card"><div class="head"><h3>PLAYER DATABASE</h3><span class="muted">All registered players</span></div><div class="tablewrap"><table><thead><tr><th>PLAYER</th><th>GAME ID</th><th>POSITION</th><th>BASE PRICE</th><th>STATUS</th><th>TEAM</th><th>ACTION</th></tr></thead><tbody id="playersTable"></tbody></table></div></div><div class="card adminOnly"><div class="head"><h3>REGISTER PLAYER</h3></div><div class="field"><label>PLAYER NAME</label><input id="pName" placeholder="Full name"></div><div class="formgrid"><div class="field"><label>GAME ID</label><input id="pGame" placeholder="eFootball ID"></div><div class="field"><label>POSITION</label><select id="pPos"><option>CF</option><option>SS</option><option>AMF</option><option>CMF</option><option>DMF</option><option>LMF</option><option>RMF</option><option>LB</option><option>CB</option><option>RB</option><option>GK</option></select></div></div><div class="field"><label>BASE PRICE (COINS)</label><input id="pPrice" type="number" min="1" value="50"></div><div class="field"><label>PLAYER PHOTO URL (OPTIONAL)</label><input id="pPhoto" placeholder="https://..."></div><button class="btn" onclick="addPlayer()">ADD PLAYER TO POOL</button></div></div></section>
 <section id="teamsPage" class="page"><div class="layout"><div class="card"><div class="head"><h3>TEAM & SQUAD OVERVIEW</h3><span class="muted">Owners, budgets and purchased players</span></div><div id="teamDetails" class="list"></div></div><div class="card adminOnly"><div class="head"><h3>CREATE TEAM</h3></div><div class="field"><label>TEAM NAME</label><input id="tName" placeholder="e.g. Thunder FC"></div><div class="field"><label>TEAM OWNER</label><input id="tOwner" placeholder="Owner name"></div><div class="field"><label>OWNER LOGIN PIN</label><input id="tPin" value="0000" maxlength="12"></div><div class="field"><label>STARTING BUDGET</label><input id="tBudget" type="number" min="1" value="1000"></div><button class="btn" onclick="addTeam()">CREATE TEAM</button><p class="notice">Demo owner login PIN is set here. Do not use real passwords in this local prototype.</p></div></div></section>
 <section id="historyPage" class="page"><div class="card"><div class="head"><h3>AUCTION ACTIVITY LOG</h3><button class="btn secondary adminOnly" onclick="clearHistory()">CLEAR HISTORY</button></div><div class="list" id="historyList"></div></div></section>
@@ -63,9 +63,38 @@ function saveSettings(){if(!adminOnly())return;let inc=Number($("bidIncrement").
 function exportData(){let blob=new Blob([JSON.stringify(db,null,2)],{type:"application/json"}),a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download="efootball-auction-backup.json";a.click();URL.revokeObjectURL(a.href)}
 function importData(e){if(!adminOnly())return;let f=e.target.files[0];if(!f)return;let r=new FileReader();r.onload=()=>{try{let x=JSON.parse(r.result);if(!x.teams||!x.players||!x.history||!x.settings)throw 0;db=x;persist();updateLoginTeams();msg("Backup imported.")}catch(_){msg("Invalid backup file.")}};r.readAsText(f);e.target.value=""}
 function resetAll(){if(!adminOnly()||!confirm("This deletes all current teams, players and history. Continue?"))return;db=JSON.parse(JSON.stringify(seed));persist();updateLoginTeams();msg("All demo data reset.")}
-uupdateLoginTeams();
+updateLoginTeams();
 </script>
 <script src="sotp.js"></script>
+<script>
+(function(){
+  const MIN=7, MAX=10, BASE=1000, BUDGET=100000, STEPS=[1000,5000,10000];
+  const draw=render;
+  render=function(){
+    db.settings.increment=BASE;
+    db.teams.forEach(t=>t.budget=BUDGET);
+    db.players.forEach(p=>{p.base=BASE;if(p.status!=="sold"&&(!p.bidTeam&&(p.id!==db.active||p.bid<BASE)))p.bid=BASE});
+    draw();
+    document.querySelector("#bidPanel .head span").textContent="Max "+MAX+" player";
+    document.querySelectorAll("#bidPanel button").forEach((b,i)=>b.textContent="+"+STEPS[i]);
+    document.querySelectorAll("#budgetGrid .team small").forEach((el,i)=>{const t=db.teams[i];el.textContent=t.owner+" • "+t.players.length+"/"+MAX+" signed (min "+MIN+")"});
+  };
+  placeBid=function(step=BASE){
+    const p=current(),t=teamBy(Number($("bidTeam").value));
+    if(!p)return msg("Select a player first.");
+    if(!t)return msg("No team available.");
+    if(t.players.length>=MAX)return msg(t.name+" er "+MAX+" jon player full");
+    if(p.bidTeam===t.id)return msg("This team is already the highest bidder.");
+    const next=p.bid+step, max=t.budget-t.spent-Math.max(0,MIN-t.players.length-1)*BASE;
+    if(next>max)return msg("Max bid "+cash(Math.max(0,max))+" (min "+MIN+" player niyom)");
+    p.bid=next;p.bidTeam=t.id;
+    db.history.unshift({type:"BID",player:p.name,detail:t.name+" placed a bid",price:next,time:Date.now()});
+    persist();msg(t.name+" bid "+cash(next));
+  };
+  [["pPrice",BASE],["tBudget",BUDGET],["bidIncrement",BASE]].forEach(([id,v])=>{$(id).value=v;$(id).readOnly=true});
+  render();
+})();
+</script>
 <script src="firebase-config.js"></script>
-<script src="live.js"></script>
+<script src="live.js?v=2"></script>
 </body></html>

@@ -15,11 +15,13 @@
   const fail = () => msg("Firebase error. Setup check korun.");
   const enter = login, save = persist, adminBid = placeBid;
   let lastBid = null;
+  // 7 jon minimum (1000 kore taka joma thakbe), 10 jon maximum
+  const limit = t => t.players.length >= 10 ? 0 : t.budget - t.spent - Math.max(0, 6 - t.players.length) * 1000;
 
   function publish(){
     if(session.role !== "admin") return;
     const p = current(), max = {};
-    db.teams.forEach(t => max[slug(t)] = t.budget - t.spent - Math.max(0, 5 - t.players.length) * 10000);
+    db.teams.forEach(t => max[slug(t)] = limit(t));
     const leader = p && p.bidTeam ? slug(teamBy(p.bidTeam)) : "";
     const copy = Object.assign({}, db, {teams: db.teams.map(t => Object.assign({}, t, {pin: ""}))});
     if(!leader) base.ref("bid").remove().catch(fail);
@@ -32,7 +34,7 @@
     const b = lastBid, p = current();
     if(session.role !== "admin" || !b || !p || b.player !== p.id) return;
     const t = db.teams.find(x => slug(x) === b.team);
-    if(!t || p.bidTeam === t.id || b.amount !== p.bid + Number(db.settings.increment)) return;
+    if(!t || p.bidTeam === t.id || ![1000,5000,10000].includes(b.amount - p.bid) || b.amount > limit(t)) return;
     p.bid = b.amount; p.bidTeam = t.id;
     db.history.unshift({type:"BID", player:p.name, detail:t.name + " placed a bid", price:b.amount, time:Date.now()});
     persist(); msg(t.name + " bid " + cash(b.amount));
@@ -58,12 +60,14 @@
     else { publish(); apply(); }
   };
 
-  placeBid = function(){
-    if(session.role === "admin") return adminBid();
+  placeBid = function(step = 1000){
+    if(session.role === "admin") return adminBid(step);
     const p = current(), t = teamBy(session.team);
     if(!p) return msg("Ekhon kono player auction-e nei");
+    if(t.players.length >= 10) return msg("Apnar team-e 10 jon full");
     if(p.bidTeam === t.id) return msg("Apnar bid-i ekhon highest");
-    const amount = p.bid + Number(db.settings.increment);
+    const amount = p.bid + step;
+    if(amount > limit(t)) return msg("Max bid " + cash(Math.max(0, limit(t))));
     base.ref("bid").set({player:p.id, team:slug(t), amount})
       .then(() => msg("Bid " + cash(amount)))
       .catch(() => msg("Bid hoy ni: budget sesh ba onno keu age bid koreche"));
