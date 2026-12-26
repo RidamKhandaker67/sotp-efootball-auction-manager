@@ -142,7 +142,7 @@ document.addEventListener("click", e => {
     draw();
     if(session.role === "owner"){
       const t = teamBy(session.team);
-      $("welcomeText").textContent = "Welcome • " + t.owner.toUpperCase() + " • " + t.name;
+      $("welcomeText").textContent = "WELCOME • " + t.owner.toUpperCase() + " • " + t.name;
     }
   };
 })();
