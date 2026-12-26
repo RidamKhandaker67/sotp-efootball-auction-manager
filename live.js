@@ -12,11 +12,11 @@
   window.liveMode = true;
   const auth = firebase.auth(), base = firebase.database();
   const slug = t => t.name.toLowerCase().replace(/[^a-z0-9]/g,"");
-  const fail = () => msg("Firebase error. Check the setup.");
+  const fail = e => { console.error(e); msg("Firebase: " + (e && (e.code || e.message) || "unknown error")); };
   const enter = login, save = persist, adminBid = placeBid;
   let lastBid = null, synced = "";
   // 7 jon minimum (1000 kore taka joma thakbe), 10 jon maximum
-  const limit = t => t.players.length >= 10 ? 0 : t.budget - t.spent - Math.max(0, 6 - t.players.length) * 1000;
+  const limit = t => t.players.length >= maxP() ? 0 : t.budget - t.spent - Math.max(0, minP() - 1 - t.players.length) * 1000;
 
   function publish(){
     if(session.role !== "admin") return;
@@ -67,7 +67,7 @@
     let online = null;
     if(role === "admin"){
       try { online = (await base.ref("state").once("value")).val(); }
-      catch(e) { return fail(); }
+      catch(e) { return fail(e); }
       if(online){ synced = online; db = JSON.parse(online); save(); }
     }
     await enter();
@@ -79,7 +79,7 @@
     if(session.role === "admin") return adminBid(step);
     const p = current(), t = teamBy(session.team);
     if(!p) return msg("No player is in the auction");
-    if(t.players.length >= 10) return msg("Your team already has 10 players");
+    if(t.players.length >= maxP()) return msg("Your team already has " + maxP() + " players");
     if(p.bidTeam === t.id) return msg("Your bid is already the highest");
     if(step === 5000 && p.bid < 5000) return msg("+5000 bidding opens once the bid reaches 5000");
     if(step === 0 && p.bidTeam) return msg("Interest is closed, bid +500 or more");

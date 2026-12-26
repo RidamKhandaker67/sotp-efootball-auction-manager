@@ -258,15 +258,15 @@ html.light #activeName{text-shadow:none}
     const t = teamBy(owner ? session.team : Number(select.value));
     if(!t) return;
     const squad = t.players.map(id => db.players.find(p => p.id === id)).filter(Boolean);
-    const key = JSON.stringify([t, squad]);
+    const key = JSON.stringify([t, squad, minP(), maxP()]);
     if(key === drawn) return;
     drawn = key;
     const left = t.budget - t.spent;
-    const maxBid = squad.length >= 10 ? 0 : Math.max(0, left - Math.max(0, 6 - squad.length) * 1000);
+    const maxBid = squad.length >= maxP() ? 0 : Math.max(0, left - Math.max(0, minP() - 1 - squad.length) * 1000);
     const logo = t.logo || t.name.toLowerCase().replace(/[^a-z0-9]/g,"") + ".png";
     $("dashBody").innerHTML =
       `<div id="dashHead"><img src="${esc(logo)}" alt="" onerror="this.remove()"><div><h2 style="margin:0">${esc(t.name)}</h2><span class="muted">Captain: ${esc(t.owner)}</span></div></div>` +
-      `<div id="dashStats">${stat("BUDGET LEFT", money(left))}${stat("SPENT", money(t.spent))}${stat("PLAYERS", squad.length + " / 10")}${stat("STILL NEEDED", Math.max(0, 7 - squad.length))}${stat("MAX BID", money(maxBid))}</div>` +
+      `<div id="dashStats">${stat("BUDGET LEFT", money(left))}${stat("SPENT", money(t.spent))}${stat("PLAYERS", squad.length + " / " + maxP())}${stat("STILL NEEDED", Math.max(0, minP() - squad.length))}${stat("MAX BID", money(maxBid))}</div>` +
       `<div class="list">${squad.map((p, i) => `<div class="item"><strong>${i + 1}. ${esc(p.name)} (Rank ${esc(p.pos)})</strong><span class="tag">${money(p.bid)}</span></div>`).join("") || '<div class="empty">No players yet.</div>'}</div>`;
   }
   select.addEventListener("change", update);
@@ -341,4 +341,24 @@ html.light #activeName{text-shadow:none}
     clearTimeout(timer);
     timer = setTimeout(() => pop.classList.remove("show"), 3500);
   }, 250);
+})();
+
+/* squad size setting */
+(function(){
+  const set = document.createElement("div");
+  set.innerHTML = '<div class="formgrid"><div class="field"><label>MINIMUM PLAYERS</label><input id="minPlayers" type="number" min="1" max="30"></div><div class="field"><label>MAXIMUM PLAYERS</label><input id="maxPlayers" type="number" min="1" max="30"></div></div><button class="btn">SAVE SQUAD SIZE</button><hr style="border-color:var(--line);margin:20px 0">';
+  document.querySelector("#settingsPage .card .head").after(set);
+  const min = $("minPlayers"), max = $("maxPlayers");
+  set.querySelector("button").onclick = () => {
+    const a = Number(min.value), b = Number(max.value);
+    if(session.role !== "admin") return;
+    if(!Number.isInteger(a) || !Number.isInteger(b) || a < 1 || b < a || b > 30) return msg("Enter 1 to 30, and minimum cannot exceed maximum");
+    db.minPlayers = a; db.maxPlayers = b; persist(); render(); msg("Squad size saved");
+  };
+  let shown = "";
+  setInterval(() => {
+    if(!session.role){ shown = ""; return; }
+    const key = minP() + "-" + maxP();
+    if(key !== shown){ shown = key; min.value = minP(); max.value = maxP(); render(); }
+  }, 500);
 })();
