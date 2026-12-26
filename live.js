@@ -34,7 +34,7 @@
     const b = lastBid, p = current();
     if(session.role !== "admin" || !b || !p || b.player !== p.id) return;
     const t = db.teams.find(x => slug(x) === b.team);
-    if(!t || p.bidTeam === t.id || ![500,1000,5000].includes(b.amount - p.bid) || (b.amount - p.bid === 5000 && p.bid < 5000) || b.amount > limit(t)) return;
+    if(!t || p.bidTeam === t.id || ![0,500,1000,5000].includes(b.amount - p.bid) || (b.amount === p.bid && p.bidTeam) || (b.amount - p.bid === 5000 && p.bid < 5000) || b.amount > limit(t)) return;
     p.bid = b.amount; p.bidTeam = t.id;
     db.history.unshift({type:"BID", player:p.name, detail:t.name + " placed a bid", price:b.amount, time:Date.now()});
     persist(); msg(t.name + " bid " + cash(b.amount));
@@ -67,6 +67,7 @@
     if(t.players.length >= 10) return msg("Apnar team-e 10 jon full");
     if(p.bidTeam === t.id) return msg("Apnar bid-i ekhon highest");
     if(step === 5000 && p.bid < 5000) return msg("+5000 bid 5000 howar por");
+    if(step === 0 && p.bidTeam) return msg("Interest shesh, ekhon +500 ba beshi bid din");
     const amount = p.bid + step;
     if(amount > limit(t)) return msg("Max bid " + cash(Math.max(0, limit(t))));
     base.ref("bid").set({player:p.id, team:slug(t), amount})
