@@ -49,15 +49,15 @@ html.light #activeName{text-shadow:none}
   };
   const table = q("#playersTable"), list = q("#availableList");
   const bar = make(q("#playersPage .tablewrap"),
-    '<input type="search" placeholder="Player ba rank khujun"><select><option value="">Sob status</option><option>AVAILABLE</option><option>SOLD</option><option>UNSOLD</option></select><select></select>');
-  const small = make(list, '<input type="search" placeholder="Player ba rank khujun">');
+    '<input type="search" placeholder="Search player or rank"><select><option value="">All status</option><option>AVAILABLE</option><option>SOLD</option><option>UNSOLD</option></select><select></select>');
+  const small = make(list, '<input type="search" placeholder="Search player or rank">');
   const [search, status, team] = bar.children;
 
   function filter(){
     const names = ["", ...db.teams.map(t => t.name)];
     if(team.options.length !== names.length || names.some((n, i) => team.options[i].value !== n)){
       const keep = team.value;
-      team.replaceChildren(...names.map(n => new Option(n || "Sob team", n)));
+      team.replaceChildren(...names.map(n => new Option(n || "All teams", n)));
       team.value = names.includes(keep) ? keep : "";
     }
     const s = search.value.trim().toLowerCase();
@@ -79,4 +79,107 @@ html.light #activeName{text-shadow:none}
   watch.observe(table, {childList:true});
   watch.observe(list, {childList:true});
   filter();
+})();
+
+/* big popup for the latest bid */
+(function(){
+  const css = document.createElement("style");
+  css.textContent = `
+#bidPop{position:fixed;top:50%;left:50%;z-index:100;width:min(92vw,640px);padding:28px 18px;text-align:center;pointer-events:none;border:3px solid #22e4ff;border-radius:16px;background:rgba(10,8,26,.96);color:#fff;box-shadow:0 0 60px rgba(34,228,255,.6);opacity:0;visibility:hidden;transform:translate(-50%,-50%) scale(.7);transition:.25s}
+#bidPop.show{opacity:1;visibility:visible;transform:translate(-50%,-50%) scale(1)}
+#bidPop small{display:block;letter-spacing:4px;color:#22e4ff;font-size:14px}
+#bidPop img{width:90px;height:90px;object-fit:contain;margin-top:10px}
+#bidPop b{display:block;font-size:clamp(30px,8vw,56px);margin:8px 0;overflow-wrap:anywhere}
+#bidPop strong{display:block;font-size:clamp(40px,12vw,84px);color:#c6ff3d}`;
+  document.head.appendChild(css);
+  const pop = document.createElement("div");
+  pop.id = "bidPop";
+  pop.setAttribute("role", "status");
+  document.body.appendChild(pop);
+  let last = null, timer;
+  setInterval(() => {
+    if(!session.role){ last = null; pop.classList.remove("show"); return; }
+    const p = current(), t = p && teamBy(p.bidTeam);
+    const key = t ? p.id + "|" + t.id + "|" + p.bid : "";
+    if(last === null){ last = key; return; }
+    if(key === last) return;
+    last = key;
+    if(!t){ pop.classList.remove("show"); return; }
+    pop.innerHTML = "<small>LATEST BID</small>";
+    const img = new Image();
+    img.src = t.logo || t.name.toLowerCase().replace(/[^a-z0-9]/g,"") + ".png";
+    img.alt = "";
+    img.onerror = () => img.remove();
+    const name = document.createElement("b"), amount = document.createElement("strong");
+    name.textContent = t.name;
+    amount.textContent = "৳" + p.bid.toLocaleString("en-IN");
+    pop.append(img, name, amount);
+    pop.classList.add("show");
+    clearTimeout(timer);
+    timer = setTimeout(() => pop.classList.remove("show"), 3000);
+  }, 250);
+})();
+
+/* auction countdown timer */
+(function(){
+  const css = document.createElement("style");
+  css.textContent = `
+#timerBox{display:flex;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap;margin:0 0 14px}
+#timerText{font-size:48px;font-weight:700;color:var(--cyan);min-width:150px;text-align:center}
+#timerText.low{color:var(--red)}`;
+  document.head.appendChild(css);
+  const box = document.createElement("div");
+  box.id = "timerBox";
+  box.innerHTML = '<span id="timerText" role="timer"></span><button class="btn green">START</button><button class="btn secondary">PAUSE</button><button class="btn secondary">RESET</button>';
+  $("adminAuctionActions").before(box);
+  const text = $("timerText"), [start, pause, reset] = box.querySelectorAll("button");
+
+  const set = document.createElement("div");
+  set.innerHTML = '<div class="field"><label>COUNTDOWN TIMER (SECONDS)</label><input id="timerSecs" type="number" min="5" max="600"></div><button class="btn">SAVE TIMER</button><hr style="border-color:var(--line);margin:20px 0">';
+  document.querySelector("#settingsPage .card .head").after(set);
+  const input = $("timerSecs");
+  const secs = () => db.timerSecs || 30;
+
+  let offset = 0, watching = false;
+  const now = () => Date.now() + offset;
+  const mine = () => { const p = current(); return p && db.timer && db.timer.player === p.id ? db.timer : null; };
+  const left = () => { const t = mine(); return !t ? secs() * 1000 : t.end ? Math.max(0, t.end - now()) : t.left; };
+  const admin = () => session.role === "admin";
+  const run = ms => { db.timer = {player: current().id, end: now() + ms}; persist(); };
+
+  set.querySelector("button").onclick = () => {
+    const n = Math.round(Number(input.value));
+    if(!admin() || n < 5 || n > 600) return msg("Enter 5 to 600 seconds");
+    db.timerSecs = n; delete db.timer; persist(); msg("Timer saved: " + n + " seconds");
+  };
+  start.onclick = () => {
+    if(!admin()) return;
+    if(!current()) return msg("Select a player first");
+    run(left() || secs() * 1000);
+  };
+  pause.onclick = () => {
+    const t = mine();
+    if(!admin() || !t || !t.end) return;
+    db.timer = {player: t.player, left: left()}; persist();
+  };
+  reset.onclick = () => { if(admin()){ delete db.timer; persist(); } };
+
+  let lastBid = "", shown = null;
+  setInterval(() => {
+    if(!watching && window.firebase && firebase.apps.length){
+      watching = true;
+      firebase.database().ref(".info/serverTimeOffset").on("value", s => offset = s.val() || 0);
+    }
+    if(!session.role){ lastBid = ""; shown = null; return; }
+    [start, pause, reset].forEach(b => b.style.display = admin() ? "" : "none");
+    if(shown !== secs()){ shown = secs(); input.value = shown; }
+    const p = current();
+    const key = p && p.bidTeam ? p.id + "|" + p.bidTeam + "|" + p.bid : "";
+    // a new bid restarts a running timer
+    if(admin() && key && key !== lastBid && lastBid.split("|")[0] !== "" && mine() && mine().end) run(secs() * 1000);
+    lastBid = p ? key || p.id + "||" : "";
+    const s = Math.ceil(left() / 1000);
+    text.textContent = p && s === 0 ? "TIME UP" : String(Math.floor(s / 60)).padStart(2, "0") + ":" + String(s % 60).padStart(2, "0");
+    text.classList.toggle("low", !!p && s <= 10);
+  }, 200);
 })();
