@@ -369,4 +369,71 @@ window.deselectPlayer=function(){
   };
 })();
 </script>
+<script>
+// admin: team ar player edit
+(function(){
+  const slug=n=>n.toLowerCase().replace(/[^a-z0-9]/g,"");
+  const box=document.createElement("div");
+  box.style.cssText="display:none;position:fixed;inset:0;background:rgba(0,0,0,.75);z-index:50;align-items:center;justify-content:center;padding:16px";
+  document.body.appendChild(box);
+  function form(title,fields,save){
+    box.innerHTML='<div class="card" style="width:100%;max-width:420px;max-height:90vh;overflow:auto;padding:20px"><h3>'+title+'</h3>'+
+      fields.map(f=>'<div class="field"><label>'+f.label+'</label><input id="ed_'+f.id+'" type="'+(f.type||"text")+'"'+(f.type==="file"?' accept="image/*"':'')+'></div>').join("")+
+      '<button class="btn" id="edSave">SAVE</button> <button class="btn secondary" id="edCancel">CANCEL</button></div>';
+    fields.forEach(f=>{if(f.type!=="file")$("ed_"+f.id).value=f.value||""});
+    box.style.display="flex";
+    $("edCancel").onclick=()=>box.style.display="none";
+    $("edSave").onclick=async()=>{if(await save()!==false){box.style.display="none"}};
+  }
+  const shrink=file=>new Promise(ok=>{
+    const url=URL.createObjectURL(file),img=new Image();
+    img.onload=()=>{
+      const k=Math.min(1,128/Math.max(img.width,img.height)),c=document.createElement("canvas");
+      c.width=Math.round(img.width*k);c.height=Math.round(img.height*k);
+      c.getContext("2d").drawImage(img,0,0,c.width,c.height);URL.revokeObjectURL(url);ok(c.toDataURL("image/png"));
+    };
+    img.onerror=()=>ok(null);img.src=url;
+  });
+  window.editTeam=function(id){
+    if(!adminOnly())return;
+    const t=teamBy(id);
+    form("EDIT TEAM",[{id:"name",label:"TEAM NAME",value:t.name},{id:"owner",label:"CAPTAIN",value:t.owner},{id:"logo",label:"NOTUN LOGO (na dile agerta thakbe)",type:"file"}],async()=>{
+      const name=$("ed_name").value.trim(),owner=$("ed_owner").value.trim(),file=$("ed_logo").files[0];
+      if(!name||!owner){msg("Naam ar captain likhun");return false}
+      if(db.teams.some(x=>x.id!==id&&slug(x.name)===slug(name))){msg("Ei naam er team ache");return false}
+      if(slug(name)!==slug(t.name)&&!confirm("Naam bodlale owner login er email hobe "+slug(name)+"@sotp.app. Firebase e notun account banate hobe. Continue?"))return false;
+      const logo=file?await shrink(file):null;
+      if(name!==t.name&&!t.logo)t.logo=slug(t.name)+".png";
+      if(logo)t.logo=logo;
+      t.name=name;t.owner=t.captain=owner;
+      persist();updateLoginTeams();msg("Team update hoyeche");
+    });
+  };
+  window.editPlayer=function(id){
+    if(!adminOnly())return;
+    const p=db.players.find(x=>x.id===id);
+    form("EDIT PLAYER",[{id:"name",label:"PLAYER NAME",value:p.name},{id:"pos",label:"COBEG RANK",value:p.pos},{id:"photo",label:"PHOTO LINK",value:p.photo}],()=>{
+      const name=$("ed_name").value.trim(),pos=$("ed_pos").value.trim();
+      if(!name||!pos){msg("Naam ar rank likhun");return false}
+      p.name=name;p.pos=pos;p.photo=$("ed_photo").value.trim();
+      persist();msg("Player update hoyeche");
+    });
+  };
+  const draw=render;
+  render=function(){
+    db.teams.forEach(t=>{if(t.captain){delete window.captainNames?.[t.name];t.owner=t.captain}});
+    draw();
+    if(session.role!=="admin")return;
+    [...$("teamDetails").children].forEach((card,i)=>{
+      const t=db.teams[i];
+      if(t)card.insertAdjacentHTML("beforeend",` <button class="btn secondary" style="margin-top:10px" onclick="editTeam(${t.id})">EDIT TEAM</button>`);
+    });
+    [...$("playersTable").rows].forEach((row,i)=>{
+      const p=db.players[i];
+      if(p)row.lastElementChild.insertAdjacentHTML("beforeend",` <button class="btn secondary" onclick="editPlayer(${p.id})">EDIT</button>`);
+    });
+  };
+  render();
+})();
+</script>
 </body></html>
