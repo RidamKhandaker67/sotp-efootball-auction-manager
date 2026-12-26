@@ -697,4 +697,73 @@ window.deselectPlayer=function(){
   apply();fill();
 })();
 </script>
+<script>
+// admin: transfer, exchange, delete player
+(function(){
+  const card=document.createElement("div");
+  card.className="card adminOnly";
+  const field=(id,label)=>'<div class="field"><label>'+label+'</label><select id="'+id+'"></select></div>';
+  card.innerHTML='<div class="head"><h3>PLAYER MANAGEMENT</h3></div>'+
+    field("trPlayer","TRANSFER: PLAYER")+field("trTeam","TO TEAM")+'<button class="btn" id="trBtn">TRANSFER</button><hr style="border-color:var(--line);margin:20px 0">'+
+    field("exA","EXCHANGE: FIRST PLAYER")+field("exB","SECOND PLAYER")+'<button class="btn" id="exBtn">EXCHANGE</button><hr style="border-color:var(--line);margin:20px 0">'+
+    field("delP","DELETE PLAYER")+'<button class="btn red" id="delBtn">DELETE PLAYER</button>';
+  document.querySelector("#settingsPage .layout").appendChild(card);
+  const find=id=>db.players.find(p=>p.id===Number($(id).value));
+  const sold=p=>p&&p.status==="sold"&&teamBy(p.team);
+  const left=t=>t.budget-t.spent;
+  const take=(p,t)=>{t.players=t.players.filter(id=>id!==p.id);t.spent-=p.bid};
+  const give=(p,t)=>{t.players.push(p.id);t.spent+=p.bid;p.team=p.bidTeam=t.id};
+  const log=(type,player,detail,price)=>db.history.unshift({type,player,detail,price,time:Date.now()});
+
+  $("trBtn").onclick=()=>{
+    if(!adminOnly())return;
+    const p=find("trPlayer"),to=teamBy(Number($("trTeam").value));
+    if(!sold(p)||!to)return msg("Select a sold player and a team");
+    const from=teamBy(p.team);
+    if(from.id===to.id)return msg("Player is already in this team");
+    if(to.players.length>=10)return msg(to.name+" already has 10 players");
+    if(left(to)<p.bid)return msg(to.name+" does not have enough budget");
+    if(!confirm("Move "+p.name+" from "+from.name+" to "+to.name+"?"))return;
+    take(p,from);give(p,to);log("TRANSFER",p.name,from.name+" → "+to.name,p.bid);
+    persist();msg("Player transferred");
+  };
+  $("exBtn").onclick=()=>{
+    if(!adminOnly())return;
+    const a=find("exA"),b=find("exB");
+    if(!sold(a)||!sold(b))return msg("Select two sold players");
+    const ta=teamBy(a.team),tb=teamBy(b.team);
+    if(ta.id===tb.id)return msg("Choose players from different teams");
+    if(left(ta)+a.bid<b.bid||left(tb)+b.bid<a.bid)return msg("Not enough budget for this exchange");
+    if(!confirm("Exchange "+a.name+" ("+ta.name+") with "+b.name+" ("+tb.name+")?"))return;
+    take(a,ta);take(b,tb);give(a,tb);give(b,ta);
+    log("EXCHANGE",a.name+" / "+b.name,ta.name+" ⇄ "+tb.name,a.bid);
+    persist();msg("Players exchanged");
+  };
+  $("delBtn").onclick=()=>{
+    if(!adminOnly())return;
+    const p=find("delP");
+    if(!p)return msg("Select a player");
+    if(!confirm("Delete "+p.name+" permanently?"+(sold(p)?" The team gets the money back.":"")))return;
+    if(sold(p))take(p,teamBy(p.team));
+    if(db.active===p.id)db.active=null;
+    db.players=db.players.filter(x=>x.id!==p.id);
+    persist();msg("Player deleted");
+  };
+
+  const options=(id,list,label)=>{
+    const el=$(id),v=el.value;
+    el.innerHTML='<option value="">Select...</option>'+list.map(x=>'<option value="'+x.id+'">'+esc(label(x))+'</option>').join("");
+    if(list.some(x=>String(x.id)===v))el.value=v;
+  };
+  const draw=render;
+  render=function(){
+    draw();
+    const owned=db.players.filter(sold);
+    const name=p=>p.name+(sold(p)?" • "+teamBy(p.team).name:"");
+    options("trPlayer",owned,name);options("exA",owned,name);options("exB",owned,name);
+    options("delP",db.players,name);options("trTeam",db.teams,t=>t.name);
+  };
+  render();
+})();
+</script>
 </body></html>
