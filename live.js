@@ -14,7 +14,7 @@
   const slug = t => t.name.toLowerCase().replace(/[^a-z0-9]/g,"");
   const fail = () => msg("Firebase error. Setup check korun.");
   const enter = login, save = persist, adminBid = placeBid;
-  let lastBid = null;
+  let lastBid = null, synced = "";
   // 7 jon minimum (1000 kore taka joma thakbe), 10 jon maximum
   const limit = t => t.players.length >= 10 ? 0 : t.budget - t.spent - Math.max(0, 6 - t.players.length) * 1000;
 
@@ -26,7 +26,8 @@
     const copy = Object.assign({}, db, {teams: db.teams.map(t => Object.assign({}, t, {pin: ""}))});
     if(!leader) base.ref("bid").remove().catch(fail);
     base.ref("auction").set({active: p ? p.id : 0, bid: p ? p.bid : 0, inc: Number(db.settings.increment), leader, max}).catch(fail);
-    base.ref("state").set(JSON.stringify(copy)).catch(fail);
+    synced = JSON.stringify(copy);
+    base.ref("state").set(synced).catch(fail);
   }
   persist = function(){ save(); publish(); };
 
@@ -45,8 +46,11 @@
   window.clearOut = id => Object.keys(window.liveOut).forEach(k => { if(!id || window.liveOut[k] === id) base.ref("out/" + k).remove().catch(fail); });
   base.ref("bid").on("value", s => { lastBid = s.val(); apply(); });
   base.ref("state").on("value", s => {
-    if(!s.val() || session.role === "admin") return;
-    db = JSON.parse(s.val());
+    if(!s.val() || s.val() === synced) return;
+    synced = s.val();
+    db = JSON.parse(synced);
+    // onno admin er change: nijer browser e save kori, abar pathai na
+    if(session.role === "admin") return save();
     render();
     if(!session.role) updateLoginTeams();
   });
@@ -59,9 +63,16 @@
     catch(e) { return msg("Password bhul"); }
     if(role === "admin") $("loginPin").value = "1234";
     else team.pin = pass;
+    // admin dhukar age Firebase er latest data nei, jate purono data overwrite na kore
+    let online = null;
+    if(role === "admin"){
+      try { online = (await base.ref("state").once("value")).val(); }
+      catch(e) { return fail(); }
+      if(online){ synced = online; db = JSON.parse(online); save(); }
+    }
     await enter();
     if(role === "owner") $("bidPanel").classList.remove("hidden");
-    else { publish(); apply(); }
+    else { if(!online) publish(); apply(); }
   };
 
   placeBid = function(step = 1000){
