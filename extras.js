@@ -283,11 +283,14 @@ html.light #activeName{text-shadow:none}
 @keyframes stamp{from{opacity:0;transform:rotate(-30deg) scale(3)}}
 #soldPop b{font-size:clamp(24px,6vw,48px);margin-top:30px}
 #soldPop span{font-size:clamp(18px,4vw,30px);color:#c6ff3d;margin-top:8px}
-#logoWall{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px;margin:14px 0}
-#logoWall div{display:flex;flex-direction:column;align-items:center;gap:6px;text-align:center;padding:10px 4px;border:1px solid var(--line);border-radius:10px;background:var(--panel);font-size:11px;font-weight:700}
+#logoWall{overflow:hidden;margin:14px 0}
+#logoTrack{display:flex;width:max-content;animation:slide 20s linear infinite}
+#logoTrack:hover{animation-play-state:paused}
+@keyframes slide{to{transform:translateX(-50%)}}
+#logoWall #logoTrack>div{flex:none;width:150px;margin-right:10px;display:flex;flex-direction:column;align-items:center;gap:6px;text-align:center;padding:10px 4px;border:1px solid var(--line);border-radius:10px;background:var(--panel);font-size:11px;font-weight:700}
 #logoWall img,#logoWall i{width:64px;height:64px;max-width:100%;object-fit:contain}
 #logoWall i{display:grid;place-items:center;font-style:normal;font-size:22px;color:var(--cyan)}
-@media(max-width:600px){#logoWall{grid-template-columns:repeat(3,minmax(0,1fr))}#logoWall img,#logoWall i{width:48px;height:48px}}`;
+@media(max-width:600px){#logoWall #logoTrack>div{width:110px}#logoWall img,#logoWall i{width:48px;height:48px}}`;
   document.head.appendChild(css);
 
   const pop = document.createElement("div");
@@ -305,7 +308,10 @@ html.light #activeName{text-shadow:none}
     const key = db.teams.map(t => t.name + (t.logo || "")).join();
     if(key !== drawn){
       drawn = key;
-      wall.replaceChildren(...db.teams.map(t => {
+      const track = document.createElement("div");
+      track.id = "logoTrack";
+      // the list is repeated so the slide loops without a gap
+      track.append(...[...db.teams, ...db.teams, ...db.teams, ...db.teams].map(t => {
         const card = document.createElement("div"), img = new Image(), name = document.createElement("span");
         img.src = t.logo || t.name.toLowerCase().replace(/[^a-z0-9]/g,"") + ".png";
         img.alt = "";
@@ -318,6 +324,7 @@ html.light #activeName{text-shadow:none}
         card.append(img, name);
         return card;
       }));
+      wall.replaceChildren(track);
     }
 
     const sold = db.players.filter(p => p.status === "sold");
