@@ -482,7 +482,7 @@ window.deselectPlayer=function(){
   document.querySelector(".tab[data-page='playersPage']").before(tab);
   const page=document.createElement("section");
   page.id="wheelPage";page.className="page";
-  page.innerHTML='<div class="card" style="text-align:center"><h3>LUCKY WHEEL</h3><div style="font-size:34px;color:var(--red);line-height:1">▼</div><canvas id="wheel" width="600" height="600" style="width:100%;max-width:520px"></canvas><h2 id="wheelName" style="color:var(--gold);min-height:36px"></h2><button class="btn adminOnly" id="spinBtn">SPIN</button> <button class="btn green adminOnly" id="useBtn" disabled>AUCTION E NIN</button></div>';
+  page.innerHTML='<div class="card" style="text-align:center"><h3>LUCKY WHEEL</h3><div id="pointer">▼</div><canvas id="wheel" width="600" height="600" style="width:100%;max-width:520px"></canvas><h2 id="wheelName" style="color:var(--gold);min-height:36px"></h2><button class="btn adminOnly" id="spinBtn">SPIN</button> <button class="btn green adminOnly" id="useBtn" disabled>AUCTION E NIN</button></div>';
   $("playersPage").before(page);
   tab.onclick=()=>{
     document.querySelectorAll(".tab,.page").forEach(e=>e.classList.remove("active"));
@@ -496,17 +496,33 @@ window.deselectPlayer=function(){
     const g=$("wheel").getContext("2d");
     if(!g)return;
     g.clearRect(0,0,600,600);
-    const a=2*Math.PI/Math.max(1,list.length);
-    g.save();g.translate(300,300);g.rotate(rot);
+    const n=Math.max(1,list.length), a=2*Math.PI/n;
+    const tone=[["#0fd3ff","#075a8c"],["#9b6bff","#3b1d7a"],["#ff4f8b","#7a1840"],["#ffd04d","#8a5a00"],["#b8ff3d","#3f6b00"]];
+    g.save();g.translate(300,300);
+    g.save();g.rotate(rot);
     list.forEach((p,i)=>{
-      g.beginPath();g.moveTo(0,0);g.arc(0,0,295,i*a,(i+1)*a);g.closePath();
-      g.fillStyle=colors[i%colors.length];g.fill();
+      let c=i%5; if(i===n-1&&c===0)c=2;
+      const gr=g.createRadialGradient(0,0,40,0,0,272);
+      gr.addColorStop(0,tone[c][1]);gr.addColorStop(1,tone[c][0]);
+      g.beginPath();g.moveTo(0,0);g.arc(0,0,272,i*a,(i+1)*a);g.closePath();
+      g.fillStyle=gr;g.fill();
+      g.strokeStyle="rgba(255,255,255,.35)";g.lineWidth=n>40?.6:2;g.stroke();
       g.save();g.rotate((i+.5)*a);
-      g.fillStyle="#07060f";g.textAlign="right";g.textBaseline="middle";
-      g.font="700 "+Math.max(10,Math.min(24,a*200))+"px 'Chakra Petch',sans-serif";
-      g.fillText(p.name,282,0,210);g.restore();
+      g.fillStyle="#fff";g.shadowColor="rgba(0,0,0,.8)";g.shadowBlur=4;g.textAlign="right";g.textBaseline="middle";
+      g.font="700 "+Math.max(10,Math.min(24,a*190))+"px 'Chakra Petch',sans-serif";
+      g.fillText(p.name,260,0,190);g.restore();
     });
-    g.beginPath();g.arc(0,0,44,0,7);g.fillStyle="#130f26";g.fill();
+    g.restore();
+    g.beginPath();g.arc(0,0,283,0,7);g.strokeStyle="#130f26";g.lineWidth=22;g.stroke();
+    g.beginPath();g.arc(0,0,295,0,7);g.strokeStyle="#22e4ff";g.lineWidth=3;g.shadowColor="#22e4ff";g.shadowBlur=14;g.stroke();g.shadowBlur=0;
+    const blink=Math.floor(Date.now()/160);
+    for(let k=0;k<30;k++){
+      const x=Math.cos(k*Math.PI/15)*283, y=Math.sin(k*Math.PI/15)*283, on=busy&&(k+blink)%2===0;
+      g.beginPath();g.arc(x,y,6,0,7);g.fillStyle=on?"#fff":"#ffc83d";g.shadowColor="#ffc83d";g.shadowBlur=on?18:6;g.fill();
+    }
+    g.shadowBlur=0;
+    g.beginPath();g.arc(0,0,58,0,7);g.fillStyle="#0b0819";g.fill();g.lineWidth=6;g.strokeStyle="#ffc83d";g.stroke();
+    g.fillStyle="#ffc83d";g.textAlign="center";g.textBaseline="middle";g.font="700 30px 'Chakra Petch',sans-serif";g.fillText("SOTP",0,2);
     g.restore();
   }
   const available=()=>db.players.filter(p=>p.status==="available");
@@ -514,13 +530,13 @@ window.deselectPlayer=function(){
     const list=spin.ids.map(id=>db.players.find(p=>p.id===id)).filter(Boolean);
     const i=list.findIndex(p=>p.id===spin.win);
     if(i<0)return;
-    busy=true;winner=null;$("wheelName").textContent="";$("spinBtn").disabled=$("useBtn").disabled=true;
+    busy=true;winner=null;page.classList.add("spinning");$("wheelName").textContent="";$("spinBtn").disabled=$("useBtn").disabled=true;
     const a=2*Math.PI/list.length, end=12*Math.PI-Math.PI/2-(i+.5)*a, start=Date.now();
     const step=()=>{
       const t=Math.min(1,(Date.now()-start)/5000);
       rot=end*(1-Math.pow(1-t,3));paint(list);
       if(t<1)return setTimeout(step,16);
-      busy=false;winner=spin.win;shown=list;
+      busy=false;winner=spin.win;shown=list;page.classList.remove("spinning");paint(list);window.confetti&&page.classList.contains("active")&&confetti();
       $("wheelName").textContent="🎉 "+list[i].name+" • Rank "+list[i].pos;
       $("spinBtn").disabled=false;$("useBtn").disabled=false;
     };
@@ -553,6 +569,67 @@ window.deselectPlayer=function(){
   };
   tab.addEventListener("click",()=>render());
   render();
+})();
+</script>
+<style>
+#pointer{font-size:46px;line-height:.6;color:var(--red);position:relative;z-index:2;filter:drop-shadow(0 0 10px var(--red))}
+#wheel{border-radius:50%;box-shadow:0 0 40px rgba(34,228,255,.3);animation:glow 2.8s ease-in-out infinite}
+.spinning #pointer{animation:tick .16s linear infinite}
+.spinning #wheel{animation-duration:.8s}
+@keyframes tick{50%{transform:rotate(-14deg) translateY(3px)}}
+#wheelName:not(:empty){animation:zoom .6s cubic-bezier(.2,1.6,.4,1)}
+@keyframes zoom{from{opacity:0;transform:scale(.3)}}
+.page.active .card{animation:rise .5s ease-out backwards}
+.page.active .card.auction{animation:rise .5s ease-out,glow 2.8s ease-in-out .5s infinite}
+.page.active .card:nth-child(2){animation-delay:.12s}
+#activeBid.bump{display:inline-block;animation:bump .5s ease-out}
+@keyframes bump{35%{transform:scale(1.45);color:#fff}}
+.player.reveal,#activePhoto.reveal{animation:flip .6s ease-out}
+@keyframes flip{from{opacity:0;transform:perspective(600px) rotateY(70deg)}}
+.btn{position:relative;overflow:hidden}
+.btn::after{content:"";position:absolute;top:0;bottom:0;width:40%;left:-60%;background:linear-gradient(100deg,transparent,rgba(255,255,255,.45),transparent);transform:skewX(-20deg)}
+.btn:not(:disabled):hover::after,.btn:active::after{animation:shine .6s ease-out}
+@keyframes shine{to{left:130%}}
+.confetti{position:fixed;top:-12px;width:9px;height:15px;z-index:80;pointer-events:none;animation:fall linear forwards}
+@keyframes fall{to{transform:translateY(105vh) rotate(720deg)}}
+#soldBanner{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;z-index:70;pointer-events:none;text-align:center;background:rgba(5,4,12,.7);animation:fade 3s forwards}
+#soldBanner b{font-size:clamp(60px,18vw,140px);color:var(--lime);text-shadow:0 0 30px var(--lime);animation:stamp .5s cubic-bezier(.2,1.6,.4,1)}
+#soldBanner span{font-size:24px;font-weight:700;color:#fff;padding:0 16px}
+@keyframes stamp{from{transform:scale(3) rotate(-25deg);opacity:0}to{transform:none}}
+@keyframes fade{80%{opacity:1}to{opacity:0;visibility:hidden}}
+@media(prefers-reduced-motion:reduce){.confetti{display:none}}
+</style>
+<script>
+// animation: bid bump, player reveal, SOLD celebration
+(function(){
+  window.confetti=function(){
+    const col=["#22e4ff","#8b5cf6","#ff3d7f","#ffc83d","#c6ff3d"];
+    for(let i=0;i<90;i++){
+      const c=document.createElement("i");c.className="confetti";
+      c.style.cssText="left:"+Math.random()*100+"vw;background:"+col[i%5]+";animation-duration:"+(1.8+Math.random()*1.8)+"s;animation-delay:"+Math.random()*.4+"s";
+      document.body.appendChild(c);setTimeout(()=>c.remove(),4500);
+    }
+  };
+  const replay=(el,cls)=>{el.classList.remove(cls);void el.offsetWidth;el.classList.add(cls)};
+  const soldIds=()=>db.players.filter(p=>p.status==="sold").map(p=>p.id);
+  let lastId=db.active,lastBid=current()?.bid,sold=new Set(soldIds()),ready=false;
+  setTimeout(()=>ready=true,3000);
+  const draw=render;
+  render=function(){
+    draw();
+    const p=current();
+    if(db.active!==lastId){if(p){replay(document.querySelector(".player"),"reveal");replay($("activePhoto"),"reveal")}}
+    else if(p&&p.bid!==lastBid)replay($("activeBid"),"bump");
+    lastId=db.active;lastBid=p?.bid;
+    const now=soldIds(), fresh=now.filter(id=>!sold.has(id));
+    sold=new Set(now);
+    if(ready&&session.role&&fresh.length===1){
+      const q=db.players.find(x=>x.id===fresh[0]), t=teamBy(q.team), el=document.createElement("div");
+      $("soldBanner")?.remove();
+      el.id="soldBanner";el.innerHTML="<b>SOLD!</b><span>"+esc(q.name)+" → "+esc(t?t.name:"")+" • "+cash(q.bid)+"</span>";
+      document.body.appendChild(el);confetti();setTimeout(()=>el.remove(),3000);
+    }
+  };
 })();
 </script>
 </body></html>
