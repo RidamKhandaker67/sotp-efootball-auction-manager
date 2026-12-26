@@ -632,4 +632,69 @@ window.deselectPlayer=function(){
   };
 })();
 </script>
+<script>
+// logo ba naam e tap korle LIVE AUCTION
+(function(){
+  const header=document.querySelector("header");
+  [...header.querySelectorAll(".logo, .brand, h1, h2")].forEach(el=>el.style.cursor="pointer");
+  header.addEventListener("click",e=>{
+    if(!e.target.closest(".logo, .brand, h1, h2"))return;
+    document.querySelector(".tab[data-page='auctionPage']").click();
+    window.scrollTo({top:0,behavior:"smooth"});
+  });
+})();
+</script>
+<script>
+// admin: header ar banner er lekha/logo edit
+(function(){
+  const q=x=>document.querySelector(x);
+  const name=q("header .brand b"), tag=q("header .brand small"), img=q("header .logo img"),
+        eye=q(".hero .eyebrow"), h1=q(".hero h1"), red=h1.querySelector("span"), desc=$("welcomeText");
+  const def={name:name.textContent,tag:tag.textContent.trim(),logo:img.getAttribute("src"),eye:eye.textContent.trim(),
+    title:h1.firstChild.textContent.trim(),red:red.textContent.trim(),desc:desc.textContent};
+  const fields=[["name","WEBSITE NAAM"],["tag","SLOGAN"],["eye","CHOTO HEADING"],["title","BORO TITLE"],["red","TITLE ER LAL ONGSHO"],["desc","DESCRIPTION"]];
+  const card=document.createElement("div");
+  card.className="card adminOnly";
+  card.innerHTML='<div class="head"><h3>HEADER & BANNER</h3></div>'+
+    fields.map(f=>'<div class="field"><label>'+f[1]+'</label><input id="site_'+f[0]+'"></div>').join("")+
+    '<div class="field"><label>NOTUN LOGO</label><input type="file" id="site_logo" accept="image/*"></div><button class="btn" id="siteSave">SAVE</button>';
+  q("#settingsPage .layout").appendChild(card);
+  const fill=()=>fields.forEach(f=>$("site_"+f[0]).value=(db.site||{})[f[0]]??def[f[0]]);
+  function apply(){
+    const v=Object.assign({},def,db.site);
+    name.textContent=v.name;tag.textContent=v.tag;
+    if(img.getAttribute("src")!==v.logo){img.style.display="";img.src=v.logo}
+    eye.textContent=v.eye;h1.firstChild.textContent=v.title+" ";red.textContent=v.red;
+    if(session.role!=="owner")desc.textContent=v.desc;
+  }
+  let logo="";
+  $("site_logo").addEventListener("change",e=>{
+    logo="";
+    const f=e.target.files[0];
+    if(!f)return;
+    const url=URL.createObjectURL(f),i=new Image();
+    i.onload=()=>{
+      const k=Math.min(1,160/Math.max(i.width,i.height)),c=document.createElement("canvas");
+      c.width=Math.round(i.width*k);c.height=Math.round(i.height*k);
+      c.getContext("2d").drawImage(i,0,0,c.width,c.height);
+      logo=c.toDataURL("image/png");URL.revokeObjectURL(url);msg("Logo ready");
+    };
+    i.onerror=()=>msg("Ei file ta chobi na");
+    i.src=url;
+  });
+  $("siteSave").onclick=()=>{
+    if(!adminOnly())return;
+    const v={};
+    fields.forEach(f=>v[f[0]]=$("site_"+f[0]).value.trim());
+    const old=logo||(db.site||{}).logo;
+    if(old)v.logo=old;
+    db.site=v;logo="";$("site_logo").value="";
+    persist();msg("Save hoyeche");
+  };
+  document.querySelector(".tab[data-page='settingsPage']").addEventListener("click",fill);
+  const draw=render;
+  render=function(){draw();apply()};
+  apply();fill();
+})();
+</script>
 </body></html>
