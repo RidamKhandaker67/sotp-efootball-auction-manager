@@ -20,7 +20,7 @@
 <div class="layout"><div>
 <div class="card auction"><div class="head"><span class="live" id="auctionStatus">AUCTION READY</span><span class="muted" id="playerCounter">NO PLAYER SELECTED</span></div><div class="player-stage"><div class="photo" id="activePhoto">⚽</div><div class="player"><h2 id="activeName">Select a player</h2><p id="activeMeta">Choose an available player to start bidding.</p><div class="prices"><div><span>BASE PRICE</span><b id="activeBase">—</b></div><div><span>CURRENT BID</span><b id="activeBid">—</b></div></div></div></div><div class="auction-actions" id="adminAuctionActions"><button class="btn secondary" onclick="adjustBid(-1)">− 10</button><button class="btn" onclick="adjustBid(1)">+ 10</button><button class="btn green" onclick="sellPlayer()">MARK SOLD</button><button class="btn red" onclick="markUnsold()">MARK UNSOLD</button><span class="highbid">HIGHEST BIDDER <b id="highBidder">—</b></span></div><div class="notice">Select a registered player, choose a team from the bidding panel and place bids. Admin confirms SOLD or UNSOLD.</div></div>
 <div class="card"><div class="head"><h3>AVAILABLE PLAYERS</h3><span class="muted">Select a player to auction</span></div><div class="list" id="availableList"></div></div></div>
-<div><div class="card" id="bidPanel"><div class="head"><h3>PLACE A BID</h3><span class="muted">Minimum increment: 10</span></div><div class="field"><label>SELECT TEAM</label><select id="bidTeam"></select></div><div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px"><button class="btn" onclick="placeBid(500)">+500</button><button class="btn" onclick="placeBid(1000)">+1000</button><button class="btn" onclick="placeBid(5000)">+5000</button></div><button id="interestBtn" class="btn green" style="width:100%;margin-top:8px" onclick="placeBid(0)">INTEREST (BASE ৳1,000)</button><p class="notice">A team cannot bid against itself. The team must have enough remaining budget.</p></div><div class="card"><div class="head"><h3>TEAM BUDGETS</h3><span class="muted">Remaining balance</span></div><div class="teamgrid" id="budgetGrid"></div></div></div></div></section>
+<div><div class="card" id="bidPanel"><div class="head"><h3>PLACE A BID</h3><span class="muted">Minimum increment: 10</span></div><div class="field"><label>SELECT TEAM</label><select id="bidTeam"></select></div><div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px"><button class="btn" onclick="placeBid(500)">+500</button><button class="btn" onclick="placeBid(1000)">+1000</button><button class="btn" onclick="placeBid(5000)">+5000</button></div><button id="interestBtn" class="btn green" style="width:100%;margin-top:8px" onclick="placeBid(0)">INTEREST (BASE ৳1,000)</button><button id="outBtn" class="btn red" style="width:100%;margin-top:8px" onclick="goOut()">OUT (EI PLAYER NIBO NA)</button><p class="notice" id="outList"></p><p class="notice">A team cannot bid against itself. The team must have enough remaining budget.</p></div><div class="card"><div class="head"><h3>TEAM BUDGETS</h3><span class="muted">Remaining balance</span></div><div class="teamgrid" id="budgetGrid"></div></div></div></div></section>
 <section id="playersPage" class="page"><div class="layout"><div class="card"><div class="head"><h3>PLAYER DATABASE</h3><span class="muted">All registered players</span></div><div class="tablewrap"><table><thead><tr><th>PLAYER</th><th>GAME ID</th><th>POSITION</th><th>BASE PRICE</th><th>STATUS</th><th>TEAM</th><th>ACTION</th></tr></thead><tbody id="playersTable"></tbody></table></div></div><div class="card adminOnly"><div class="head"><h3>REGISTER PLAYER</h3></div><div class="field"><label>PLAYER NAME</label><input id="pName" placeholder="Full name"></div><div class="formgrid"><div class="field"><label>GAME ID</label><input id="pGame" placeholder="eFootball ID"></div><div class="field"><label>POSITION</label><select id="pPos"><option>CF</option><option>SS</option><option>AMF</option><option>CMF</option><option>DMF</option><option>LMF</option><option>RMF</option><option>LB</option><option>CB</option><option>RB</option><option>GK</option></select></div></div><div class="field"><label>BASE PRICE (COINS)</label><input id="pPrice" type="number" min="1" value="50"></div><div class="field"><label>PLAYER PHOTO URL (OPTIONAL)</label><input id="pPhoto" placeholder="https://..."></div><button class="btn" onclick="addPlayer()">ADD PLAYER TO POOL</button><hr style="border-color:var(--line);margin:20px 0"><div class="field"><label>BULK ADD (NAAM, RANK, PHOTO LINK)</label><textarea id="bulkText" rows="8" placeholder="RIDAM KHANDAKER, 540, https://i.ibb.co/xxxx/ridam.jpg" style="width:100%;background:#0b0819;border:1px solid var(--line);color:var(--txt);border-radius:8px;padding:10px;font:inherit"></textarea></div><button class="btn" onclick="bulkAdd()">ADD ALL PLAYERS</button><p class="notice">Ek line e ek jon player. Photo link na thakleo cholbe.</p></div></div></section>
 <section id="teamsPage" class="page"><div class="layout"><div class="card"><div class="head"><h3>TEAM & SQUAD OVERVIEW</h3><span class="muted">Owners, budgets and purchased players</span></div><div id="teamDetails" class="list"></div></div><div class="card adminOnly"><div class="head"><h3>CREATE TEAM</h3></div><div class="field"><label>TEAM NAME</label><input id="tName" placeholder="e.g. Thunder FC"></div><div class="field"><label>TEAM OWNER</label><input id="tOwner" placeholder="Owner name"></div><div class="field"><label>OWNER LOGIN PIN</label><input id="tPin" value="0000" maxlength="12"></div><div class="field"><label>STARTING BUDGET</label><input id="tBudget" type="number" min="1" value="1000"></div><button class="btn" onclick="addTeam()">CREATE TEAM</button><p class="notice">Demo owner login PIN is set here. Do not use real passwords in this local prototype.</p></div></div></section>
 <section id="historyPage" class="page"><div class="card"><div class="head"><h3>AUCTION ACTIVITY LOG</h3><button class="btn secondary adminOnly" onclick="clearHistory()">CLEAR HISTORY</button></div><div class="list" id="historyList"></div></div></section>
@@ -81,7 +81,7 @@ updateLoginTeams();
     sel.disabled=!!own;
     document.querySelector("#bidPanel .head span").textContent="Max "+MAX+" player";
     $("interestBtn").disabled=!current()||!!current().bidTeam;
-    document.querySelectorAll("#bidPanel button:not(#interestBtn)").forEach((b,i)=>{b.textContent="+"+STEPS[i];b.disabled=STEPS[i]===5000&&!(current()&&current().bid>=5000)});
+    document.querySelectorAll("#bidPanel button[onclick^=placeBid]:not(#interestBtn)").forEach((b,i)=>{b.textContent="+"+STEPS[i];b.disabled=STEPS[i]===5000&&!(current()&&current().bid>=5000)});
     document.querySelectorAll("#budgetGrid .team small").forEach((el,i)=>{const t=db.teams[i];el.textContent=t.owner+" • "+t.players.length+"/"+MAX+" signed (min "+MIN+")"});
     if(session.role==="admin")[...$("playersTable").rows].forEach((row,i)=>{
       const p=db.players[i];
@@ -138,7 +138,7 @@ updateLoginTeams();
 })();
 </script>
 <script src="firebase-config.js"></script>
-<script src="live.js?v=4"></script>
+<script src="live.js?v=5"></script>
 <style>
 .player-stage{grid-template-columns:190px 1fr}.photo{width:190px;height:220px;position:relative}
 .photo img.regcard{position:absolute;max-width:none;width:433.33%;height:468.65%;left:-297.62%;top:-273.46%;object-fit:fill}
@@ -240,10 +240,51 @@ document.getElementById("activePhoto").addEventListener("load",e=>{
   render=function(){
     draw();
     const sold=db.players.filter(p=>p.status==="sold");
-    const high=Math.max(0,...sold.map(p=>p.bid));
-    const rows=sold.filter(p=>p.bid===high).map(p=>{const t=teamBy(p.team);return `<div style="font-size:22px;font-weight:700;color:var(--gold)">${esc(p.name)} • ${cash(p.bid)}</div><small>${t?esc(t.name):""}</small>`}).join("");
-    box.innerHTML="<b>🏆 HIGHEST PRICE PLAYER</b>"+(rows||"<div><small>Ekhono kono player sold hoy ni</small></div>");
+    const rows=sold.slice().sort((a,b)=>b.bid-a.bid).slice(0,3).map((p,n)=>{const t=teamBy(p.team);return `<div style="font-size:22px;font-weight:700;color:var(--gold)">${n+1}. ${esc(p.name)} • ${cash(p.bid)}</div><small>${t?esc(t.name):""}</small>`}).join("");
+    box.innerHTML="<b>🏆 TOP 3 HIGHEST PRICE</b>"+(rows||"<div><small>Ekhono kono player sold hoy ni</small></div>");
   };
+  render();
+})();
+</script>
+<script>
+// OUT: oi team current player er jonno ar bid korte parbe na
+(function(){
+  const slug=t=>t.name.toLowerCase().replace(/[^a-z0-9]/g,"");
+  const outs=()=>window.liveMode?(window.liveOut||{}):(db.out||{});
+  window.isOut=(p,t)=>!!(p&&t)&&outs()[slug(t)]===p.id;
+  const myTeam=()=>teamBy(session.role==="owner"?session.team:Number($("bidTeam").value));
+  window.goOut=function(){
+    const p=current(),t=myTeam();
+    if(!p||!t)return msg("Ekhon kono player auction-e nei");
+    if(p.bidTeam===t.id)return msg("Highest bidder OUT hote parbe na");
+    if(isOut(p,t))return msg("Already OUT");
+    if(!confirm(t.name+": "+p.name+" er jonno OUT? Ar bid kora jabe na."))return;
+    if(window.liveMode)return window.sendOut(slug(t),p.id);
+    db.out=db.out||{};db.out[slug(t)]=p.id;persist();msg(t.name+" OUT");
+  };
+  const bid=placeBid;
+  placeBid=function(step){
+    if(isOut(current(),myTeam()))return msg("Ei player er jonno OUT, bid kora jabe na");
+    bid(step);
+  };
+  const clear=id=>{
+    if(window.liveMode)return window.clearOut(id);
+    Object.keys(db.out||{}).forEach(k=>{if(!id||db.out[k]===id)delete db.out[k]});persist();
+  };
+  const relistOld=relist, resetOld=resetTrial;
+  relist=function(id){relistOld(id);const p=db.players.find(x=>x.id===id);if(p&&p.status==="available")clear(id)};
+  resetTrial=function(){resetOld();if(!db.history.length)clear()};
+  const draw=render;
+  render=function(){
+    draw();
+    const p=current();
+    if(session.role==="owner"&&isOut(p,myTeam()))
+      document.querySelectorAll("#bidPanel button").forEach(b=>b.disabled=true);
+    else $("outBtn").disabled=!p||(session.role==="owner"&&p.bidTeam===session.team);
+    const names=db.teams.filter(t=>isOut(p,t)).map(t=>t.name);
+    $("outList").textContent=names.length?"OUT: "+names.join(", "):"";
+  };
+  $("bidTeam").addEventListener("change",()=>render());
   render();
 })();
 </script>

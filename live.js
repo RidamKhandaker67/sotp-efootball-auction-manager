@@ -34,11 +34,15 @@
     const b = lastBid, p = current();
     if(session.role !== "admin" || !b || !p || b.player !== p.id) return;
     const t = db.teams.find(x => slug(x) === b.team);
-    if(!t || p.bidTeam === t.id || ![0,500,1000,5000].includes(b.amount - p.bid) || (b.amount === p.bid && p.bidTeam) || (b.amount - p.bid === 5000 && p.bid < 5000) || b.amount > limit(t)) return;
+    if(!t || window.liveOut[slug(t)] === p.id || p.bidTeam === t.id || ![0,500,1000,5000].includes(b.amount - p.bid) || (b.amount === p.bid && p.bidTeam) || (b.amount - p.bid === 5000 && p.bid < 5000) || b.amount > limit(t)) return;
     p.bid = b.amount; p.bidTeam = t.id;
     db.history.unshift({type:"BID", player:p.name, detail:t.name + " placed a bid", price:b.amount, time:Date.now()});
     persist(); msg(t.name + " bid " + cash(b.amount));
   }
+  window.liveOut = {};
+  base.ref("out").on("value", s => { window.liveOut = s.val() || {}; render(); apply(); });
+  window.sendOut = (team, id) => base.ref("out/" + team).set(id).then(() => msg("OUT")).catch(() => msg("OUT hoy ni"));
+  window.clearOut = id => Object.keys(window.liveOut).forEach(k => { if(!id || window.liveOut[k] === id) base.ref("out/" + k).remove().catch(fail); });
   base.ref("bid").on("value", s => { lastBid = s.val(); apply(); });
   base.ref("state").on("value", s => {
     if(!s.val() || session.role === "admin") return;
