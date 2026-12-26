@@ -168,4 +168,63 @@ document.getElementById("activePhoto").addEventListener("load",e=>{
   $("loginPin").addEventListener("input",()=>$("loginPin").classList.remove("wrong"));
 })();
 </script>
+<script>
+// team squad image download
+(function(){
+  const draw=render;
+  render=function(){
+    draw();
+    [...$("teamDetails").children].forEach((card,i)=>{
+      const t=db.teams[i];
+      if(!t||!(session.role==="admin"||session.team===t.id))return;
+      card.insertAdjacentHTML("beforeend",`<button class="btn" style="margin-top:10px" onclick="downloadSquad(${t.id})">DOWNLOAD IMAGE</button>`);
+    });
+  };
+  const load=src=>new Promise(ok=>{
+    if(!src)return ok(null);
+    const i=new Image();i.crossOrigin="anonymous";i.onload=()=>ok(i);i.onerror=()=>ok(null);i.src=src;
+    setTimeout(()=>ok(null),8000);
+  });
+  window.downloadSquad=async function(id){
+    const t=teamBy(id);
+    const list=t.players.map(n=>db.players.find(p=>p.id===n)).filter(Boolean);
+    msg("Image toiri hocche...");
+    const photos=await Promise.all(list.map(p=>load(p.photo)));
+    const c=document.createElement("canvas"),W=1080,H=290+Math.max(1,list.length)*130+90;
+    c.width=W;c.height=H;
+    const g=c.getContext("2d");
+    const text=(s,x,y,size,color,align="left",max)=>{g.font="700 "+size+"px 'Chakra Petch',sans-serif";g.fillStyle=color;g.textAlign=align;s=String(s).replace(/([\d,]+) coins/g,(m,n)=>"৳"+Number(n.replace(/,/g,"")).toLocaleString("en-IN"));g.fillText(s,x,y,max)};
+    g.fillStyle="#07060f";g.fillRect(0,0,W,H);
+    g.fillStyle="#22e4ff";g.fillRect(0,0,W,10);
+    text(db.settings.name,W/2,75,34,"#22e4ff","center");
+    text(t.name,W/2,155,70,"#ffc83d","center",1000);
+    text("Captain: "+t.owner,W/2,210,32,"#f3f0ff","center",1000);
+    text(list.length+" Players  •  Spent "+cash(t.spent)+"  •  Left "+cash(t.budget-t.spent),W/2,255,28,"#a59dc8","center",1000);
+    list.forEach((p,i)=>{
+      const y=290+i*130,img=photos[i];
+      g.fillStyle="#1b1536";g.fillRect(40,y,1000,115);
+      g.fillStyle="#8b5cf6";g.fillRect(40,y,8,115);
+      if(img){
+        const W0=img.naturalWidth,H0=img.naturalHeight;
+        let sx,sy,sw,sh;
+        if(Math.abs(W0/H0-1638/2048)<0.005){sx=W0*1125/1638;sy=H0*1195/2048;sw=W0*378/1638;sh=H0*437/2048}
+        else{sw=Math.min(W0,H0*90/104);sh=sw*104/90;sx=(W0-sw)/2;sy=(H0-sh)/2}
+        g.drawImage(img,sx,sy,sw,sh,70,y+6,90,104);
+      }else text("⚽",115,y+75,50,"#fff","center");
+      text((i+1)+". "+p.name,190,y+52,36,"#f3f0ff","left",620);
+      text("COBEG Rank: "+p.pos,190,y+92,26,"#a59dc8");
+      text(cash(p.bid),1010,y+70,36,"#c6ff3d","right");
+    });
+    if(!list.length)text("No players yet",W/2,360,32,"#a59dc8","center");
+    text("Powered By : Tenacious Play",W/2,H-35,26,"#a59dc8","center");
+    c.toBlob(b=>{
+      const a=document.createElement("a");
+      a.href=URL.createObjectURL(b);a.download=t.name.replace(/\s+/g,"-")+"-squad.png";
+      document.body.appendChild(a);a.click();a.remove();
+      setTimeout(()=>URL.revokeObjectURL(a.href),5000);
+    });
+  };
+  render();
+})();
+</script>
 </body></html>
