@@ -272,3 +272,66 @@ html.light #activeName{text-shadow:none}
   select.addEventListener("change", update);
   setInterval(update, 500);
 })();
+
+/* SOLD stamp + team logo wall */
+(function(){
+  const css = document.createElement("style");
+  css.textContent = `
+#soldPop{position:fixed;inset:0;z-index:110;display:none;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:20px;background:rgba(5,4,14,.88);color:#fff;pointer-events:none}
+#soldPop.show{display:flex}
+#soldPop .stamp{font-size:clamp(70px,22vw,200px);font-weight:900;letter-spacing:6px;line-height:1;color:#ff3d5f;border:10px double #ff3d5f;border-radius:18px;padding:6px 28px;transform:rotate(-12deg);animation:stamp .45s cubic-bezier(.2,1.4,.4,1);text-shadow:0 0 30px rgba(255,61,95,.6)}
+@keyframes stamp{from{opacity:0;transform:rotate(-30deg) scale(3)}}
+#soldPop b{font-size:clamp(24px,6vw,48px);margin-top:30px}
+#soldPop span{font-size:clamp(18px,4vw,30px);color:#c6ff3d;margin-top:8px}
+#logoWall{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px;margin:14px 0}
+#logoWall div{display:flex;flex-direction:column;align-items:center;gap:6px;text-align:center;padding:10px 4px;border:1px solid var(--line);border-radius:10px;background:var(--panel);font-size:11px;font-weight:700}
+#logoWall img,#logoWall i{width:64px;height:64px;max-width:100%;object-fit:contain}
+#logoWall i{display:grid;place-items:center;font-style:normal;font-size:22px;color:var(--cyan)}
+@media(max-width:600px){#logoWall{grid-template-columns:repeat(3,minmax(0,1fr))}#logoWall img,#logoWall i{width:48px;height:48px}}`;
+  document.head.appendChild(css);
+
+  const pop = document.createElement("div");
+  pop.id = "soldPop";
+  pop.setAttribute("role", "status");
+  document.body.appendChild(pop);
+  const wall = document.createElement("div");
+  wall.id = "logoWall";
+  document.querySelector("#appView .stats").before(wall);
+
+  let known = null, drawn = "", timer;
+  setInterval(() => {
+    if(!session.role){ known = null; pop.classList.remove("show"); return; }
+
+    const key = db.teams.map(t => t.name + (t.logo || "")).join();
+    if(key !== drawn){
+      drawn = key;
+      wall.replaceChildren(...db.teams.map(t => {
+        const card = document.createElement("div"), img = new Image(), name = document.createElement("span");
+        img.src = t.logo || t.name.toLowerCase().replace(/[^a-z0-9]/g,"") + ".png";
+        img.alt = "";
+        img.onerror = () => {
+          const initials = document.createElement("i");
+          initials.textContent = t.name.split(" ").map(w => w[0]).join("").slice(0, 3);
+          img.replaceWith(initials);
+        };
+        name.textContent = t.name;
+        card.append(img, name);
+        return card;
+      }));
+    }
+
+    const sold = db.players.filter(p => p.status === "sold");
+    const fresh = known ? sold.filter(p => !known.has(p.id)) : [];
+    known = new Set(sold.map(p => p.id));
+    if(fresh.length !== 1) return;
+    const p = fresh[0], t = teamBy(p.team);
+    if(!t) return;
+    pop.innerHTML = '<div class="stamp">SOLD</div><b></b><span></span>';
+    pop.querySelector("b").textContent = p.name;
+    pop.querySelector("span").textContent = t.name + " • ৳" + p.bid.toLocaleString("en-IN");
+    $("bidPop").classList.remove("show");
+    pop.classList.add("show");
+    clearTimeout(timer);
+    timer = setTimeout(() => pop.classList.remove("show"), 3500);
+  }, 250);
+})();
