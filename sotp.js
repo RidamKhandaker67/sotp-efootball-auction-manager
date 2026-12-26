@@ -125,3 +125,50 @@ document.addEventListener("click", e => {
   persist();
   updateLoginTeams();
 })();
+
+(function(){
+  // Captain names: put each name between the quotes
+  const captains = window.captainNames = {
+    "AB WARRIORS": "AB SUNNY",
+    "AURA FARMER": "SAFWAN HOSSAIN",
+    "GOAT7": "IMTIAZ HOSSAIN AMAN",
+    "DARK EMPIRE": "FAYEZ GONI",
+    "TEAM ALPHA": "SHAHRIAR HRIDOY",
+    "VALVET HARRIERS": "AKTAR HOSSAIN"
+  };
+  const draw = render;
+  render = function(){
+    db.teams.forEach(t => { if(captains[t.name]) t.owner = captains[t.name]; });
+    draw();
+    if(session.role === "owner"){
+      const t = teamBy(session.team);
+      $("welcomeText").textContent = "Welcome • " + t.owner.toUpperCase() + " • " + t.name;
+    }
+  };
+})();
+
+(function(){
+  const draw = render, fill = updateLoginTeams;
+  render = function(){
+    draw();
+    if(!session.role) return;
+    [...$("teamDetails").children].forEach((card, i) => {
+      const small = document.createElement("small");
+      small.textContent = db.teams[i].owner;
+      small.style.cssText = "margin:0 auto 0 6px;align-self:center";
+      card.querySelector(".teamtop strong").after(small);
+    });
+  };
+  const label = () => [...$("loginTeam").options].forEach(o => {
+    const t = teamBy(Number(o.value));
+    if(t) o.textContent = t.name + " • " + t.owner;
+  });
+  updateLoginTeams = async function(){
+    await fill();
+    
+    db.teams.forEach(t => { if(captainNames[t.name]) t.owner = captainNames[t.name]; });
+    label();
+  };
+})();
+db.teams.forEach(t => { if(captainNames[t.name]) t.owner = captainNames[t.name]; });
+[...$("loginTeam").options].forEach(o => { const t = teamBy(Number(o.value)); if(t) o.textContent = t.name + " • " + t.owner; });
