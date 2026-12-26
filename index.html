@@ -21,7 +21,7 @@
 <div class="card auction"><div class="head"><span class="live" id="auctionStatus">AUCTION READY</span><span class="muted" id="playerCounter">NO PLAYER SELECTED</span></div><div class="player-stage"><div class="photo" id="activePhoto">⚽</div><div class="player"><h2 id="activeName">Select a player</h2><p id="activeMeta">Choose an available player to start bidding.</p><div class="prices"><div><span>BASE PRICE</span><b id="activeBase">—</b></div><div><span>CURRENT BID</span><b id="activeBid">—</b></div></div></div></div><div class="auction-actions" id="adminAuctionActions"><button class="btn secondary" onclick="adjustBid(-1)">− 10</button><button class="btn" onclick="adjustBid(1)">+ 10</button><button class="btn green" onclick="sellPlayer()">MARK SOLD</button><button class="btn red" onclick="markUnsold()">MARK UNSOLD</button><span class="highbid">HIGHEST BIDDER <b id="highBidder">—</b></span></div><div class="notice">Select a registered player, choose a team from the bidding panel and place bids. Admin confirms SOLD or UNSOLD.</div></div>
 <div class="card"><div class="head"><h3>AVAILABLE PLAYERS</h3><span class="muted">Select a player to auction</span></div><div class="list" id="availableList"></div></div></div>
 <div><div class="card" id="bidPanel"><div class="head"><h3>PLACE A BID</h3><span class="muted">Minimum increment: 10</span></div><div class="field"><label>SELECT TEAM</label><select id="bidTeam"></select></div><div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px"><button class="btn" onclick="placeBid(500)">+500</button><button class="btn" onclick="placeBid(1000)">+1000</button><button class="btn" onclick="placeBid(5000)">+5000</button></div><p class="notice">A team cannot bid against itself. The team must have enough remaining budget.</p></div><div class="card"><div class="head"><h3>TEAM BUDGETS</h3><span class="muted">Remaining balance</span></div><div class="teamgrid" id="budgetGrid"></div></div></div></div></section>
-<section id="playersPage" class="page"><div class="layout"><div class="card"><div class="head"><h3>PLAYER DATABASE</h3><span class="muted">All registered players</span></div><div class="tablewrap"><table><thead><tr><th>PLAYER</th><th>GAME ID</th><th>POSITION</th><th>BASE PRICE</th><th>STATUS</th><th>TEAM</th><th>ACTION</th></tr></thead><tbody id="playersTable"></tbody></table></div></div><div class="card adminOnly"><div class="head"><h3>REGISTER PLAYER</h3></div><div class="field"><label>PLAYER NAME</label><input id="pName" placeholder="Full name"></div><div class="formgrid"><div class="field"><label>GAME ID</label><input id="pGame" placeholder="eFootball ID"></div><div class="field"><label>POSITION</label><select id="pPos"><option>CF</option><option>SS</option><option>AMF</option><option>CMF</option><option>DMF</option><option>LMF</option><option>RMF</option><option>LB</option><option>CB</option><option>RB</option><option>GK</option></select></div></div><div class="field"><label>BASE PRICE (COINS)</label><input id="pPrice" type="number" min="1" value="50"></div><div class="field"><label>PLAYER PHOTO URL (OPTIONAL)</label><input id="pPhoto" placeholder="https://..."></div><button class="btn" onclick="addPlayer()">ADD PLAYER TO POOL</button></div></div></section>
+<section id="playersPage" class="page"><div class="layout"><div class="card"><div class="head"><h3>PLAYER DATABASE</h3><span class="muted">All registered players</span></div><div class="tablewrap"><table><thead><tr><th>PLAYER</th><th>GAME ID</th><th>POSITION</th><th>BASE PRICE</th><th>STATUS</th><th>TEAM</th><th>ACTION</th></tr></thead><tbody id="playersTable"></tbody></table></div></div><div class="card adminOnly"><div class="head"><h3>REGISTER PLAYER</h3></div><div class="field"><label>PLAYER NAME</label><input id="pName" placeholder="Full name"></div><div class="formgrid"><div class="field"><label>GAME ID</label><input id="pGame" placeholder="eFootball ID"></div><div class="field"><label>POSITION</label><select id="pPos"><option>CF</option><option>SS</option><option>AMF</option><option>CMF</option><option>DMF</option><option>LMF</option><option>RMF</option><option>LB</option><option>CB</option><option>RB</option><option>GK</option></select></div></div><div class="field"><label>BASE PRICE (COINS)</label><input id="pPrice" type="number" min="1" value="50"></div><div class="field"><label>PLAYER PHOTO URL (OPTIONAL)</label><input id="pPhoto" placeholder="https://..."></div><button class="btn" onclick="addPlayer()">ADD PLAYER TO POOL</button><hr style="border-color:var(--line);margin:20px 0"><div class="field"><label>BULK ADD (NAAM, RANK, PHOTO LINK)</label><textarea id="bulkText" rows="8" placeholder="RIDAM KHANDAKER, 540, https://i.ibb.co/xxxx/ridam.jpg" style="width:100%;background:#0b0819;border:1px solid var(--line);color:var(--txt);border-radius:8px;padding:10px;font:inherit"></textarea></div><button class="btn" onclick="bulkAdd()">ADD ALL PLAYERS</button><p class="notice">Ek line e ek jon player. Photo link na thakleo cholbe.</p></div></div></section>
 <section id="teamsPage" class="page"><div class="layout"><div class="card"><div class="head"><h3>TEAM & SQUAD OVERVIEW</h3><span class="muted">Owners, budgets and purchased players</span></div><div id="teamDetails" class="list"></div></div><div class="card adminOnly"><div class="head"><h3>CREATE TEAM</h3></div><div class="field"><label>TEAM NAME</label><input id="tName" placeholder="e.g. Thunder FC"></div><div class="field"><label>TEAM OWNER</label><input id="tOwner" placeholder="Owner name"></div><div class="field"><label>OWNER LOGIN PIN</label><input id="tPin" value="0000" maxlength="12"></div><div class="field"><label>STARTING BUDGET</label><input id="tBudget" type="number" min="1" value="1000"></div><button class="btn" onclick="addTeam()">CREATE TEAM</button><p class="notice">Demo owner login PIN is set here. Do not use real passwords in this local prototype.</p></div></div></section>
 <section id="historyPage" class="page"><div class="card"><div class="head"><h3>AUCTION ACTIVITY LOG</h3><button class="btn secondary adminOnly" onclick="clearHistory()">CLEAR HISTORY</button></div><div class="list" id="historyList"></div></div></section>
 <section id="settingsPage" class="page"><div class="layout"><div class="card"><div class="head"><h3>TOURNAMENT SETTINGS</h3></div><div class="field"><label>TOURNAMENT NAME</label><input id="tournamentName" value="eFootball Auction Arena"></div><div class="field"><label>BID INCREMENT (COINS)</label><input id="bidIncrement" type="number" min="1" value="10"></div><button class="btn" onclick="saveSettings()">SAVE SETTINGS</button><hr style="border-color:var(--line);margin:20px 0"><button class="btn red" onclick="resetAll()">RESET ALL DATA</button></div><div class="card"><div class="head"><h3>BACKUP & DATA</h3></div><p class="notice">Export a JSON backup regularly. Importing a backup replaces the current browser data. Data is stored in this browser only.</p><button class="btn secondary" onclick="exportData()">DOWNLOAD JSON BACKUP</button></div></div></section>
@@ -90,6 +90,23 @@ updateLoginTeams();
     p.status="available";p.bid=BASE;p.bidTeam=null;
     persist();msg(p.name+" abar auction list e");
   };
+  window.bulkAdd=function(){
+    if(!adminOnly())return;
+    const seen=new Set(db.players.map(p=>p.name.toLowerCase())), bad=[];
+    let added=0, id=Date.now();
+    $("bulkText").value.split("\n").forEach(line=>{
+      if(!line.trim())return;
+      const parts=line.split(line.includes("\t")?"\t":",").map(x=>x.trim());
+      const name=parts[0], rank=parts[1], photo=parts.slice(2).join(",");
+      if(!name||!rank||seen.has(name.toLowerCase())){bad.push(line);return}
+      seen.add(name.toLowerCase());
+      db.players.push({id:id++,name,game:"",pos:rank,base:BASE,photo,status:"available",bid:BASE,bidTeam:null,team:null});
+      added++;
+    });
+    $("bulkText").value=bad.join("\n");
+    if(added)persist();
+    msg(added+" jon add hoyeche"+(bad.length?", "+bad.length+" line baad (box e ache)":""));
+  };
   placeBid=function(step=BASE){
     const p=current(),t=teamBy(Number($("bidTeam").value));
     if(!p)return msg("Select a player first.");
@@ -109,4 +126,16 @@ updateLoginTeams();
 </script>
 <script src="firebase-config.js"></script>
 <script src="live.js?v=3"></script>
+<style>
+.player-stage{grid-template-columns:190px 1fr}.photo{width:190px;height:220px;position:relative}
+.photo img.regcard{position:absolute;max-width:none;width:433.33%;height:468.65%;left:-297.62%;top:-273.46%;object-fit:fill}
+@media(max-width:560px){.player-stage{grid-template-columns:120px 1fr}.photo{width:120px;height:139px}}
+</style>
+<script>
+// SOTP registration card (1638x2048) hole shudhu player er chobi ta dekhabe
+document.getElementById("activePhoto").addEventListener("load",e=>{
+  const i=e.target;
+  i.classList.toggle("regcard",Math.abs(i.naturalWidth/i.naturalHeight-1638/2048)<0.005);
+},true);
+</script>
 </body></html>
