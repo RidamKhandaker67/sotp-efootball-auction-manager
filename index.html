@@ -78,6 +78,17 @@ updateLoginTeams();
     document.querySelector("#bidPanel .head span").textContent="Max "+MAX+" player";
     document.querySelectorAll("#bidPanel button").forEach((b,i)=>{b.textContent="+"+STEPS[i];b.disabled=STEPS[i]===5000&&!(current()&&current().bid>=5000)});
     document.querySelectorAll("#budgetGrid .team small").forEach((el,i)=>{const t=db.teams[i];el.textContent=t.owner+" • "+t.players.length+"/"+MAX+" signed (min "+MIN+")"});
+    if(session.role==="admin")[...$("playersTable").rows].forEach((row,i)=>{
+      const p=db.players[i];
+      if(p&&p.status==="unsold")row.lastElementChild.insertAdjacentHTML("afterbegin",`<button class="btn green" onclick="relist(${p.id})">BID AGAIN</button> `);
+    });
+  };
+  window.relist=function(id){
+    if(!adminOnly())return;
+    const p=db.players.find(x=>x.id===id&&x.status==="unsold");
+    if(!p)return;
+    p.status="available";p.bid=BASE;p.bidTeam=null;
+    persist();msg(p.name+" abar auction list e");
   };
   placeBid=function(step=BASE){
     const p=current(),t=teamBy(Number($("bidTeam").value));
