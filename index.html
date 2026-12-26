@@ -75,6 +75,10 @@ updateLoginTeams();
     db.teams.forEach(t=>t.budget=BUDGET);
     db.players.forEach(p=>{p.base=BASE;if(p.status!=="sold"&&(!p.bidTeam&&(p.id!==db.active||p.bid<BASE)))p.bid=BASE});
     draw();
+    // team owner: shudhu nijer team, box lock
+    const own=session.role==="owner"&&teamBy(session.team), sel=$("bidTeam");
+    if(own){sel.innerHTML=`<option value="${own.id}">${esc(own.name)} · ${cash(own.budget-own.spent)}</option>`;}
+    sel.disabled=!!own;
     document.querySelector("#bidPanel .head span").textContent="Max "+MAX+" player";
     document.querySelectorAll("#bidPanel button").forEach((b,i)=>{b.textContent="+"+STEPS[i];b.disabled=STEPS[i]===5000&&!(current()&&current().bid>=5000)});
     document.querySelectorAll("#budgetGrid .team small").forEach((el,i)=>{const t=db.teams[i];el.textContent=t.owner+" • "+t.players.length+"/"+MAX+" signed (min "+MIN+")"});
