@@ -25,7 +25,7 @@
     const leader = p && p.bidTeam ? slug(teamBy(p.bidTeam)) : "";
     const copy = Object.assign({}, db, {teams: db.teams.map(t => Object.assign({}, t, {pin: ""}))});
     if(!leader) base.ref("bid").remove().catch(fail);
-    base.ref("auction").set({active: p ? p.id : 0, bid: p ? p.bid : 0, inc: Number(db.settings.increment), leader, max, steps: Object.fromEntries(steps().map(n => ["s" + n, n]))}).catch(fail);
+    base.ref("auction").set({active: p ? p.id : 0, bid: p ? p.bid : 0, inc: Number(db.settings.increment), leader, max, owners: Object.fromEntries(db.teams.flatMap(t => t.players.map(id => ["p" + id, slug(t)]))), steps: Object.fromEntries(steps().map(n => ["s" + n, n]))}).catch(fail);
     synced = JSON.stringify(copy);
     base.ref("state").set(synced).catch(fail);
   }

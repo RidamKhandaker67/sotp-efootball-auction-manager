@@ -1,15 +1,31 @@
 {
   "rules": {
-    "state": { ".read": true, ".write": "auth.token.email === 'admin@sotp.app'" },
-    "auction": { ".read": true, ".write": "auth.token.email === 'admin@sotp.app'" },
+    "state": {
+      ".read": true,
+      ".write": "auth.token.email === 'admin@sotp.app'"
+    },
+    "auction": {
+      ".read": true,
+      ".write": "auth.token.email === 'admin@sotp.app'"
+    },
     "out": {
       ".read": true,
       ".write": "auth.token.email === 'admin@sotp.app'",
-      "$team": { ".write": "auth != null && auth.token.email === $team + '@sotp.app' && newData.val() === root.child('auction/active').val() && root.child('auction/leader').val() !== $team" }
+      "$team": {
+        ".write": "auth != null && auth.token.email === $team + '@sotp.app' && newData.val() === root.child('auction/active').val() && root.child('auction/leader').val() !== $team"
+      }
     },
     "bid": {
       ".read": true,
       ".write": "auth != null && (auth.token.email === 'admin@sotp.app' || (newData.exists() && auth.token.email === newData.child('team').val() + '@sotp.app' && newData.child('player').val() === root.child('auction/active').val() && ((newData.child('amount').val() === root.child('auction/bid').val() && root.child('auction/leader').val() === '') || (newData.child('step').isString() && root.child('auction/steps/' + newData.child('step').val()).exists() && newData.child('amount').val() === root.child('auction/bid').val() + root.child('auction/steps/' + newData.child('step').val()).val() && (root.child('auction/steps/' + newData.child('step').val()).val() < 5000 || root.child('auction/bid').val() >= root.child('auction/steps/' + newData.child('step').val()).val()))) && root.child('auction/leader').val() !== newData.child('team').val() && root.child('out/' + newData.child('team').val()).val() !== root.child('auction/active').val() && newData.child('amount').val() <= root.child('auction/max/' + newData.child('team').val()).val() && (!data.exists() || data.child('player').val() !== newData.child('player').val() || data.child('amount').val() < newData.child('amount').val())))"
+    },
+    "info": {
+      ".read": true,
+      ".write": "auth.token.email === 'admin@sotp.app'",
+      "$pid": {
+        ".write": "auth != null && auth.token.email === root.child('auction/owners/' + $pid).val() + '@sotp.app' && newData.exists()",
+        ".validate": "newData.child('uid').isString() && newData.child('uid').val().length <= 40 && newData.child('device').isString() && newData.child('device').val().length <= 60"
+      }
     }
   }
 }

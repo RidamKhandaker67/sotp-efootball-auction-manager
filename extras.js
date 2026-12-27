@@ -665,3 +665,98 @@ html.light #activeName{text-shadow:none}
   };
   close.onclick = () => box.style.display = "none";
 })();
+
+/* player user ID + device */
+(function(){
+  const css = document.createElement("style");
+  css.textContent = "#idPage input[type=text],#idPage input[type=search],#idPage textarea{width:100%;min-width:110px;padding:9px;border-radius:6px;border:1px solid var(--line);background:var(--panel);color:var(--txt);font:inherit}#activeExtra{margin-top:10px;font-weight:700;color:var(--cyan)}";
+  document.head.appendChild(css);
+  const tab = document.createElement("button");
+  tab.className = "tab"; tab.dataset.page = "idPage"; tab.textContent = "ID & DEVICE";
+  $("tabs").appendChild(tab);
+  const page = document.createElement("section");
+  page.id = "idPage"; page.className = "page";
+  page.innerHTML = '<div class="card"><input type="search" id="idSearch" placeholder="Search player"><div class="tablewrap"><table><thead><tr><th>PLAYER</th><th>TEAM</th><th>USER ID</th><th>DEVICE</th><th></th></tr></thead><tbody id="idRows"></tbody></table></div></div>' +
+    '<div class="card" id="idBulk"><div class="field"><label>PASTE THE LIST: NAME, USER ID, DEVICE (ONE PLAYER PER LINE)</label><textarea id="idText" rows="6"></textarea></div><button class="btn">SAVE LIST</button></div>';
+  $("historyPage").after(page);
+  tab.addEventListener("click", () => {
+    document.querySelectorAll(".tab").forEach(x => x.classList.toggle("active", x === tab));
+    document.querySelectorAll(".page").forEach(x => x.classList.toggle("active", x === page));
+    draw(true);
+  });
+  const extra = document.createElement("div");
+  extra.id = "activeExtra";
+  $("activeMeta").after(extra);
+
+  let online = null, watching = false, drawn = "";
+  const info = id => (online || db.info || {})["p" + id] || {uid: "", device: ""};
+  const admin = () => session.role === "admin";
+  const allowed = p => admin() || (session.role === "owner" && p.team === session.team);
+
+  async function store(p, uid, device){
+    const value = {uid: uid.trim().slice(0, 40), device: device.trim().slice(0, 60)};
+    if(window.liveMode){
+      await firebase.database().ref("info/p" + p.id).set(value);
+    } else {
+      if(!admin()) throw new Error("offline");
+      db.info = Object.assign({}, db.info, {["p" + p.id]: value}); persist();
+    }
+  }
+
+  function draw(force){
+    if(!session.role) return;
+    $("idBulk").style.display = admin() ? "" : "none";
+    const q = $("idSearch").value.trim().toLowerCase();
+    const list = db.players.filter(p => p.name.toLowerCase().includes(q));
+    const key = JSON.stringify([session.role, session.team, q, list.map(p => [p.id, p.name, p.team, info(p.id)])]);
+    if(!force && (key === drawn || $("idRows").contains(document.activeElement))) return;
+    drawn = key;
+    $("idRows").replaceChildren(...list.map(p => {
+      const row = document.createElement("tr"), value = info(p.id), edit = allowed(p);
+      const cell = child => { const td = document.createElement("td"); td.append(child); row.append(td); };
+      const field = text => {
+        if(!edit) return text || "—";
+        const input = document.createElement("input");
+        input.type = "text"; input.value = text;
+        return input;
+      };
+      const uid = field(value.uid), device = field(value.device);
+      cell(p.name); cell(teamBy(p.team)?.name || "—"); cell(uid); cell(device);
+      const button = document.createElement("button");
+      button.className = "btn green"; button.textContent = "SAVE";
+      button.onclick = async () => {
+        try { await store(p, uid.value, device.value); msg("Saved: " + p.name); button.blur(); }
+        catch(e) { msg("Could not save: " + (e.code || e.message)); }
+      };
+      cell(edit ? button : "");
+      return row;
+    }));
+  }
+  $("idSearch").oninput = () => draw(true);
+  page.querySelector("#idBulk button").onclick = async () => {
+    if(!admin()) return;
+    const failed = [];
+    let saved = 0;
+    for(const line of $("idText").value.split("\n").filter(l => l.trim())){
+      const [name, uid = "", device = ""] = line.split(line.includes("\t") ? "\t" : ",").map(x => x.trim());
+      const p = db.players.find(x => x.name.toLowerCase() === name.toLowerCase());
+      if(!p){ failed.push(line); continue; }
+      try { await store(p, uid, device); saved++; } catch(e) { failed.push(line); }
+    }
+    $("idText").value = failed.join("\n");
+    msg(saved + " saved" + (failed.length ? ", " + failed.length + " not saved (left in the box)" : ""));
+    draw(true);
+  };
+
+  setInterval(() => {
+    if(!watching && window.firebase && firebase.apps.length){
+      watching = true;
+      firebase.database().ref("info").on("value", s => { online = s.val() || {}; if(session.role === "admin") db.info = online; });
+    }
+    if(!session.role){ drawn = ""; return; }
+    const p = current(), v = p && info(p.id);
+    const line = v && (v.uid || v.device) ? "User ID: " + (v.uid || "—") + "  •  Device: " + (v.device || "—") : "";
+    if(extra.textContent !== line) extra.textContent = line;
+    if(page.classList.contains("active")) draw(false);
+  }, 500);
+})();
