@@ -819,3 +819,30 @@ html.light #activeName{text-shadow:none}
   };
   setInterval(fill, 500);
 })();
+
+/* sign in from the header */
+(function(){
+  const card = $("loginView"), app = $("appView"), out = $("logoutBtn"), role = $("roleLabel");
+  const button = document.createElement("button");
+  button.className = "btn";
+  button.id = "signInBtn";
+  button.textContent = "SIGN IN";
+  out.before(button);
+  const home = document.createElement("div");
+  home.style.cssText = "text-align:center;padding:60px 10px";
+  home.innerHTML = '<div class="eyebrow">LIVE BID AUCTION</div><h1>SOTP BID TOURNAMENT</h1><p class="muted">Tap SIGN IN at the top to continue.</p>';
+  card.before(home);
+  card.style.marginTop = "0";
+  let open = false;
+  function update(){
+    const signedOut = app.classList.contains("hidden");
+    if(!signedOut) open = false;
+    button.style.display = signedOut ? "" : "none";
+    out.style.display = role.style.display = signedOut ? "none" : "";
+    card.style.display = signedOut && open ? "" : "none";
+    home.style.display = signedOut && !open ? "" : "none";
+  }
+  button.onclick = () => { open = true; update(); scrollTo(0, 0); };
+  new MutationObserver(update).observe(app, {attributes: true, attributeFilter: ["class"]});
+  update();
+})();

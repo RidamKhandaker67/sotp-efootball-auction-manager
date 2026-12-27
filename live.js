@@ -59,7 +59,10 @@
     const role = $("loginRole").value, pass = $("loginPin").value;
     const team = teamBy(Number($("loginTeam").value));
     const email = (role === "admin" ? "admin" : slug(team)) + "@sotp.app";
-    try { await auth.signInWithEmailAndPassword(email, pass); }
+    try {
+      await auth.setPersistence(firebase.auth.Auth.Persistence.SESSION);
+      await auth.signInWithEmailAndPassword(email, pass);
+    }
     catch(e) { return msg("Incorrect password"); }
     if(role === "admin") $("loginPin").value = "1234";
     else team.pin = pass;
