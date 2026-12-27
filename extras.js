@@ -676,7 +676,7 @@ html.light #activeName{text-shadow:none}
   $("tabs").appendChild(tab);
   const page = document.createElement("section");
   page.id = "idPage"; page.className = "page";
-  page.innerHTML = '<div class="card"><input type="search" id="idSearch" placeholder="Search player"><div class="tablewrap"><table><thead><tr><th>PLAYER</th><th>TEAM</th><th>USER ID</th><th>DEVICE</th><th></th></tr></thead><tbody id="idRows"></tbody></table></div></div>' +
+  page.innerHTML = '<div class="card"><div class="filters"><input type="search" id="idSearch" placeholder="Search player"><select id="idTeam"></select></div><div class="tablewrap"><table><thead><tr><th>PLAYER</th><th>TEAM</th><th>USER ID</th><th>DEVICE</th><th></th></tr></thead><tbody id="idRows"></tbody></table></div></div>' +
     '<div class="card" id="idBulk"><div class="field"><label>PASTE THE LIST: NAME, USER ID, DEVICE (ONE PLAYER PER LINE)</label><textarea id="idText" rows="6"></textarea></div><button class="btn">SAVE LIST</button></div>';
   $("historyPage").after(page);
   tab.addEventListener("click", () => {
@@ -689,6 +689,7 @@ html.light #activeName{text-shadow:none}
   $("activeMeta").after(extra);
 
   let online = null, watching = false, drawn = "";
+  const editing = new Set();
   const info = id => (online || db.info || {})["p" + id] || {uid: "", device: ""};
   const admin = () => session.role === "admin";
   const allowed = p => admin() || (session.role === "owner" && p.team === session.team);
@@ -707,12 +708,20 @@ html.light #activeName{text-shadow:none}
     if(!session.role) return;
     $("idBulk").style.display = admin() ? "" : "none";
     const q = $("idSearch").value.trim().toLowerCase();
-    const list = db.players.filter(p => p.name.toLowerCase().includes(q));
-    const key = JSON.stringify([session.role, session.team, q, list.map(p => [p.id, p.name, p.team, info(p.id)])]);
+    const pick = $("idTeam"), names = ["All teams", ...db.teams.map(t => t.name)];
+    if([...pick.options].map(o => o.text).join() !== names.join()){
+      const keep = pick.value;
+      pick.replaceChildren(new Option("All teams", ""), ...db.teams.map(t => new Option(t.name, t.id)));
+      pick.value = db.teams.some(t => String(t.id) === keep) ? keep : "";
+    }
+    const list = db.players.filter(p => p.name.toLowerCase().includes(q) && (!pick.value || String(p.team) === pick.value));
+    const key = JSON.stringify([session.role, session.team, q, pick.value, [...editing], list.map(p => [p.id, p.name, p.team, info(p.id)])]);
     if(!force && (key === drawn || $("idRows").contains(document.activeElement))) return;
     drawn = key;
     $("idRows").replaceChildren(...list.map(p => {
-      const row = document.createElement("tr"), value = info(p.id), edit = allowed(p);
+      const row = document.createElement("tr"), value = info(p.id), can = allowed(p);
+      // saved rows stay locked until UPDATE is clicked
+      const edit = can && (editing.has(p.id) || !(value.uid || value.device));
       const cell = child => { const td = document.createElement("td"); td.append(child); row.append(td); };
       const field = text => {
         if(!edit) return text || "—";
@@ -723,16 +732,18 @@ html.light #activeName{text-shadow:none}
       const uid = field(value.uid), device = field(value.device);
       cell(p.name); cell(teamBy(p.team)?.name || "—"); cell(uid); cell(device);
       const button = document.createElement("button");
-      button.className = "btn green"; button.textContent = "SAVE";
+      button.className = "btn " + (edit ? "green" : "secondary"); button.textContent = edit ? "SAVE" : "UPDATE";
       button.onclick = async () => {
-        try { await store(p, uid.value, device.value); msg("Saved: " + p.name); button.blur(); }
+        if(!edit){ editing.add(p.id); return draw(true); }
+        try { await store(p, uid.value, device.value); editing.delete(p.id); msg("Saved: " + p.name); draw(true); }
         catch(e) { msg("Could not save: " + (e.code || e.message)); }
       };
-      cell(edit ? button : "");
+      cell(can ? button : "");
       return row;
     }));
   }
   $("idSearch").oninput = () => draw(true);
+  $("idTeam").onchange = () => draw(true);
   page.querySelector("#idBulk button").onclick = async () => {
     if(!admin()) return;
     const failed = [];
@@ -759,4 +770,40 @@ html.light #activeName{text-shadow:none}
     if(extra.textContent !== line) extra.textContent = line;
     if(page.classList.contains("active")) draw(false);
   }, 500);
+})();
+
+/* delete a player from admin settings */
+(function(){
+  const set = document.createElement("div");
+  set.innerHTML = '<div class="field"><label>DELETE A PLAYER</label><select id="delPlayer"></select></div><button class="btn red">DELETE PLAYER</button><hr style="border-color:var(--line);margin:20px 0">';
+  document.querySelector("#settingsPage .card .head").after(set);
+  const pick = $("delPlayer");
+  let drawn = "";
+  const fill = () => {
+    if(!session.role) return;
+    const rows = db.players.map(p => [p.id, p.name + (p.status === "sold" ? " (" + (teamBy(p.team)?.name || "sold") + ")" : "")]);
+    const key = JSON.stringify(rows);
+    if(key === drawn) return;
+    drawn = key;
+    const keep = pick.value;
+    pick.replaceChildren(new Option("Select a player", ""), ...rows.map(([id, name]) => new Option(name, id)));
+    pick.value = rows.some(r => String(r[0]) === keep) ? keep : "";
+  };
+  set.querySelector("button").onclick = () => {
+    if(session.role !== "admin") return;
+    const p = db.players.find(x => String(x.id) === pick.value);
+    if(!p) return msg("Select a player first");
+    const sold = p.status === "sold";
+    if(!confirm("Delete " + p.name + "?" + (sold ? " The team gets the money back." : ""))) return;
+    if(sold){
+      const t = teamBy(p.team);
+      if(t){ t.players = t.players.filter(id => id !== p.id); t.spent = Math.max(0, t.spent - p.bid); }
+    }
+    db.players = db.players.filter(x => x.id !== p.id);
+    if(db.active === p.id) db.active = null;
+    if(window.liveMode) firebase.database().ref("info/p" + p.id).remove().catch(() => {});
+    else if(db.info) delete db.info["p" + p.id];
+    persist(); fill(); msg("Deleted: " + p.name);
+  };
+  setInterval(fill, 500);
 })();
