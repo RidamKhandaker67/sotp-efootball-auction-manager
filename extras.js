@@ -262,7 +262,7 @@ html.light #activeName{text-shadow:none}
     if(key === drawn) return;
     drawn = key;
     const left = t.budget - t.spent;
-    const maxBid = squad.length >= maxP() ? 0 : Math.max(0, left - Math.max(0, minP() - 1 - squad.length) * 1000);
+    const maxBid = squad.length >= maxP() ? 0 : Math.max(0, left - Math.max(0, minP() - 1 - squad.length) * basePrice());
     const logo = t.logo || t.name.toLowerCase().replace(/[^a-z0-9]/g,"") + ".png";
     $("dashBody").innerHTML =
       `<div id="dashHead"><img src="${esc(logo)}" alt="" onerror="this.remove()"><div><h2 style="margin:0">${esc(t.name)}</h2><span class="muted">Captain: ${esc(t.owner)}</span></div></div>` +
@@ -399,5 +399,35 @@ html.light #activeName{text-shadow:none}
     const show = session.role === "admin" && !!window.liveMode;
     open.style.display = show ? "" : "none";
     if(!show) hide();
+  }, 500);
+})();
+
+/* base price and bid amounts */
+(function(){
+  const set = document.createElement("div");
+  set.innerHTML = '<div class="field"><label>BASE PRICE</label><input id="setBase" type="number" min="1"></div><div class="field"><label>BID BUTTONS (SEPARATE WITH COMMAS)</label><input id="setSteps" placeholder="200, 500, 1000, 5000"></div><p class="notice">Up to 8 buttons. Amounts of 5000 or more open once the current bid reaches them.</p><button class="btn">SAVE PRICES</button><hr style="border-color:var(--line);margin:20px 0">';
+  document.querySelector("#settingsPage .card .head").after(set);
+  const baseInput = $("setBase"), stepInput = $("setSteps");
+  set.querySelector("button").onclick = () => {
+    if(session.role !== "admin") return;
+    const base = Number(baseInput.value);
+    const list = [...new Set(stepInput.value.split(/[,\s]+/).filter(Boolean).map(Number))].sort((x, y) => x - y);
+    if(![base, ...list].every(n => Number.isInteger(n) && n > 0) || !list.length || list.length > 8) return msg("Enter 1 to 8 whole amounts, like 200, 500, 1000");
+    if(base * minP() > 100000) return msg("Base price is too high for the minimum squad");
+    if(current() && current().bidTeam) return msg("Finish the current player first");
+    db.basePrice = base; db.steps = list;
+    db.players.forEach(p => { if(p.status !== "sold"){ p.base = base; p.bid = base; p.bidTeam = null; } });
+    persist(); render(); msg("Prices saved");
+  };
+  let shown = "";
+  setInterval(() => {
+    if(!session.role){ shown = ""; return; }
+    const key = [basePrice(), ...steps()].join();
+    if(key !== shown){
+      shown = key;
+      baseInput.value = basePrice(); stepInput.value = steps().join(", ");
+      $("pPrice").value = $("bidIncrement").value = basePrice();
+      render();
+    }
   }, 500);
 })();

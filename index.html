@@ -68,24 +68,32 @@ updateLoginTeams();
 <script>
 function minP(){return db.minPlayers||7}
 function maxP(){return db.maxPlayers||10}
+function basePrice(){return db.basePrice||1000}
+function steps(){return db.steps||[500,1000,5000]}
 </script>
 <script src="sotp.js"></script>
 <script>
 (function(){
-  const BASE=1000, BUDGET=100000, STEPS=[500,1000,5000];
+  const BUDGET=100000;
   const draw=render;
   render=function(){
-    db.settings.increment=BASE;
+    db.settings.increment=basePrice();
     db.teams.forEach(t=>t.budget=BUDGET);
-    db.players.forEach(p=>{p.base=BASE;if(p.status!=="sold"&&(!p.bidTeam&&(p.id!==db.active||p.bid<BASE)))p.bid=BASE});
+    db.players.forEach(p=>{if(p.status==="sold")return;p.base=basePrice();if(!p.bidTeam&&(p.id!==db.active||p.bid<p.base))p.bid=p.base});
     draw();
     // team owner: shudhu nijer team, box lock
     const own=session.role==="owner"&&teamBy(session.team), sel=$("bidTeam");
     if(own){sel.innerHTML=`<option value="${own.id}">${esc(own.name)} · ${cash(own.budget-own.spent)}</option>`;}
     sel.disabled=!!own;
     document.querySelector("#bidPanel .head span").textContent="Max "+maxP()+" player";
+    $("interestBtn").textContent="INTEREST (BASE ৳"+basePrice().toLocaleString("en-IN")+")";
     $("interestBtn").disabled=!current()||!!current().bidTeam;
-    document.querySelectorAll("#bidPanel button[onclick^=placeBid]:not(#interestBtn)").forEach((b,i)=>{b.textContent="+"+STEPS[i];b.disabled=STEPS[i]===5000&&!(current()&&current().bid>=5000)});
+    const grid=$("interestBtn").previousElementSibling;
+    if(grid.dataset.steps!==steps().join()){
+      grid.dataset.steps=steps().join();
+      grid.replaceChildren(...steps().map(n=>{const el=document.createElement("button");el.className="btn";el.textContent="+"+n.toLocaleString("en-IN");el.onclick=()=>placeBid(n);return el}));
+    }
+    [...grid.children].forEach((el,i)=>{const n=steps()[i];el.textContent="+"+n.toLocaleString("en-IN");el.disabled=n>=5000&&!(current()&&current().bid>=n)});
     document.querySelectorAll("#budgetGrid .team small").forEach((el,i)=>{const t=db.teams[i];el.textContent=t.owner+" • "+t.players.length+"/"+maxP()+" signed (min "+minP()+")"});
     if(session.role==="admin")[...$("playersTable").rows].forEach((row,i)=>{
       const p=db.players[i];
@@ -96,12 +104,12 @@ function maxP(){return db.maxPlayers||10}
     if(!adminOnly())return;
     const p=db.players.find(x=>x.id===id&&x.status==="unsold");
     if(!p)return;
-    p.status="available";p.bid=BASE;p.bidTeam=null;
+    p.status="available";p.bid=basePrice();p.bidTeam=null;
     persist();msg(p.name+" is back in the auction list");
   };
   window.resetTrial=function(){
     if(!adminOnly()||!confirm("All bids, sold/unsold results and history will be cleared. Players will stay. Continue?"))return;
-    db.players.forEach(p=>{p.status="available";p.team=null;p.bidTeam=null;p.bid=BASE});
+    db.players.forEach(p=>{p.status="available";p.team=null;p.bidTeam=null;p.bid=basePrice()});
     db.teams.forEach(t=>{t.spent=0;t.players=[]});
     db.history=[];db.active=null;
     persist();msg("Auction has been reset");
@@ -116,33 +124,33 @@ function maxP(){return db.maxPlayers||10}
       const name=parts[0], rank=parts[1], photo=parts.slice(2).join(",");
       if(!name||!rank||seen.has(name.toLowerCase())){bad.push(line);return}
       seen.add(name.toLowerCase());
-      db.players.push({id:id++,name,game:"",pos:rank,base:BASE,photo,status:"available",bid:BASE,bidTeam:null,team:null});
+      db.players.push({id:id++,name,game:"",pos:rank,base:basePrice(),photo,status:"available",bid:basePrice(),bidTeam:null,team:null});
       added++;
     });
     $("bulkText").value=bad.join("\n");
     if(added)persist();
     msg(added+" players added"+(bad.length?", "+bad.length+" lines skipped (still in the box)":""));
   };
-  placeBid=function(step=BASE){
+  placeBid=function(step=basePrice()){
     const p=current(),t=teamBy(Number($("bidTeam").value));
     if(!p)return msg("Select a player first.");
     if(!t)return msg("No team available.");
     if(t.players.length>=maxP())return msg(t.name+" already has "+maxP()+" players");
     if(p.bidTeam===t.id)return msg("This team is already the highest bidder.");
-    if(step===5000&&p.bid<5000)return msg("+5000 bidding opens once the bid reaches 5000");
-    if(step===0&&p.bidTeam)return msg("Interest is closed, bid +500 or more");
-    const next=p.bid+step, max=t.budget-t.spent-Math.max(0,minP()-t.players.length-1)*BASE;
+    if(step>=5000&&p.bid<step)return msg("+"+step+" bidding opens once the bid reaches "+step);
+    if(step===0&&p.bidTeam)return msg("Interest is closed, bid +"+steps()[0]+" or more");
+    const next=p.bid+step, max=t.budget-t.spent-Math.max(0,minP()-t.players.length-1)*basePrice();
     if(next>max)return msg("Max bid "+cash(Math.max(0,max))+" (min "+minP()+" player rule)");
     p.bid=next;p.bidTeam=t.id;
     db.history.unshift({type:"BID",player:p.name,detail:t.name+" placed a bid",price:next,time:Date.now()});
     persist();msg(t.name+" bid "+cash(next));
   };
-  [["pPrice",BASE],["tBudget",BUDGET],["bidIncrement",BASE]].forEach(([id,v])=>{$(id).value=v;$(id).readOnly=true});
+  [["pPrice",basePrice()],["tBudget",BUDGET],["bidIncrement",basePrice()]].forEach(([id,v])=>{$(id).value=v;$(id).readOnly=true});
   render();
 })();
 </script>
 <script src="firebase-config.js"></script>
-<script src="live.js?v=9"></script>
+<script src="live.js?v=11"></script>
 <style>
 .player-stage{grid-template-columns:190px 1fr}.photo{width:190px;height:220px;position:relative}
 .photo img.regcard{position:absolute;max-width:none;width:433.33%;height:468.65%;left:-297.62%;top:-273.46%;object-fit:fill}
