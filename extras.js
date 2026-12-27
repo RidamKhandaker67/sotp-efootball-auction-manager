@@ -445,7 +445,7 @@ html.light #activeName{text-shadow:none}
   box.style.cssText = "display:none;position:fixed;inset:0;z-index:130;overflow:auto;background:rgba(3,3,8,.96);padding:14px";
   const range = (id, label, min, max) => `<div class="field"><label>${label}</label><input id="${id}" type="range" min="${min}" max="${max}"></div>`;
   box.innerHTML = '<div style="max-width:520px;margin:auto"><canvas id="posterCanvas" style="width:100%;border-radius:8px"></canvas>' +
-    '<div class="field"><label>STYLE</label><select id="posterStyle"><option value="hex">Hexagon (team logo in the middle)</option><option value="gold">Black and gold cards</option></select></div><div class="field"><label>TITLE</label><input id="posterTitle" value="SOTP BID 2K26"></div><div class="field"><label>SUBTITLE</label><input id="posterSub" value="SEASON 4"></div><div class="field"><label>SLOGAN</label><input id="posterSlogan" value="ONE TEAM, ONE DREAM!"></div>' +
+    '<div class="field"><label>STYLE</label><select id="posterStyle"><option value="hex">Hexagon (team logo in the middle)</option><option value="line">Line-up (stadium)</option><option value="gold">Black and gold cards</option></select></div><div class="field"><label>TITLE</label><input id="posterTitle" value="SOTP BID 2K26"></div><div class="field"><label>SUBTITLE</label><input id="posterSub" value="SEASON 4"></div><div class="field"><label>SLOGAN</label><input id="posterSlogan" value="ONE TEAM, ONE DREAM!"></div>' +
     '<div class="field"><label>EDIT PLAYER PHOTO</label><select id="posterWho"></select></div><div class="field"><label>CHOOSE A NEW PHOTO</label><input id="posterFile" type="file" accept="image/*"></div>' +
     range("posterZoom", "ZOOM", 100, 300) + range("posterX", "MOVE LEFT / RIGHT", -100, 100) + range("posterY", "MOVE UP / DOWN", -100, 100) + range("posterLight", "BRIGHTNESS", 50, 160) +
     '<button class="btn green">DOWNLOAD PNG</button> <button class="btn secondary">CLOSE</button></div>';
@@ -469,6 +469,7 @@ html.light #activeName{text-shadow:none}
     const g = canvas.getContext("2d");
     if(!g || !team) return;
     if($("posterStyle").value === "hex") return hex(g);
+    if($("posterStyle").value === "line") return lineUp(g);
     const W = 1080, cols = 3, cw = 320, ch = 420, gap = 30, top = 560;
     const rows = Math.max(1, Math.ceil(squad.length / cols));
     canvas.width = W;
@@ -580,6 +581,50 @@ html.light #activeName{text-shadow:none}
       g.drawImage(logo, middle[0] - logo.width * k / 2, middle[1] - logo.height * k / 2, logo.width * k, logo.height * k);
     } else text(team.name, middle[0], middle[1] + 10, 30, "#ffc83d", 200);
     text($("posterSlogan").value, W / 2, H - 14, 28, "#ffc83d", 1000);
+  }
+
+  function lineUp(g){
+    const W = 1080, H = 1350;
+    canvas.width = W; canvas.height = H;
+    const bg = g.createLinearGradient(0, 0, 0, H);
+    bg.addColorStop(0, "#040814"); bg.addColorStop(.55, "#0d2450"); bg.addColorStop(1, "#04110c");
+    g.fillStyle = bg; g.fillRect(0, 0, W, H);
+    [80, 300, 780, 1000].forEach(x => {
+      const light = g.createRadialGradient(x, 330, 4, x, 330, 260);
+      light.addColorStop(0, "rgba(220,240,255,.75)"); light.addColorStop(.12, "rgba(120,190,255,.25)"); light.addColorStop(1, "rgba(0,0,0,0)");
+      g.fillStyle = light; g.fillRect(x - 260, 70, 520, 520);
+    });
+    const text = (s, x, y, size, color, max) => {
+      g.fillStyle = color; g.textAlign = "center";
+      g.font = "bold " + size + "px 'Chakra Petch', Arial, sans-serif";
+      g.fillText(s, x, y, max);
+    };
+    text($("posterTitle").value, W / 2, 70, 58, "#ffffff", 1000);
+    text($("posterSub").value, W / 2, 108, 26, "#9fc4ff", 1000);
+    if(logo){
+      const k = Math.min(180 / logo.width, 180 / logo.height);
+      g.drawImage(logo, W / 2 - logo.width * k / 2, 125, logo.width * k, logo.height * k);
+    }
+    text(team.name, W / 2, 365, 64, "#ffc83d", 1000);
+    const rows = Math.max(1, Math.ceil(squad.length / 4)), per = Math.ceil(squad.length / rows);
+    const rowH = Math.min(520, 860 / rows);
+    for(let row = 0; row < rows; row++){
+      const list = squad.slice(row * per, (row + 1) * per), w = 1040 / Math.max(list.length, 1);
+      const base = 400 + (row + 1) * rowH - 50;
+      list.forEach((p, i) => {
+        const x = 20 + w * (i + .5), e = edit(p.id), img = e.img, boxH = rowH - 60;
+        if(img){
+          const k = Math.min(w * 1.15 / img.width, boxH / img.height) * e.zoom / 100;
+          g.filter = "brightness(" + e.light + "%)";
+          g.drawImage(img, x - img.width * k / 2 + e.x / 100 * w / 2, base - img.height * k + e.y / 100 * boxH / 2, img.width * k, img.height * k);
+          g.filter = "none";
+        } else text(p.name.slice(0, 1).toUpperCase(), x, base - boxH / 3, Math.min(150, boxH * .6), "#2f4d85", w);
+        g.fillStyle = "rgba(3,7,18,.92)"; g.fillRect(x - w / 2 + 6, base, w - 12, 44);
+        g.fillStyle = "#ffc83d"; g.fillRect(x - w / 2 + 6, base, w - 12, 4);
+        text(p.name.toUpperCase(), x, base + 33, 28, "#ffffff", w - 24);
+      });
+    }
+    text($("posterSlogan").value, W / 2, H - 30, 46, "#ffc83d", 1000);
   }
 
   const sync = () => { const e = edit(Number(who.value)); for(const k in sliders) sliders[k].value = e[k]; };
