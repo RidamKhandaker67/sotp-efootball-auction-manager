@@ -689,7 +689,11 @@ html.light #activeName{text-shadow:none}
   $("activeMeta").after(extra);
 
   let online = null, watching = false, drawn = "";
-  const editing = new Set();
+  const editing = new Set(), drafts = {};
+  const warn = document.createElement("p");
+  warn.style.cssText = "color:var(--red);font-weight:700";
+  page.firstElementChild.prepend(warn);
+  const blocked = "Firebase is blocking ID and device. Publish the new firebase-rules.txt in Realtime Database > Rules, then log in as admin.";
   const info = id => (online || db.info || {})["p" + id] || {uid: "", device: ""};
   const admin = () => session.role === "admin";
   const allowed = p => admin() || (session.role === "owner" && p.team === session.team);
@@ -726,7 +730,11 @@ html.light #activeName{text-shadow:none}
       const field = text => {
         if(!edit) return text || "—";
         const input = document.createElement("input");
-        input.type = "text"; input.value = text;
+        input.type = "text";
+        const id = p.id + "|" + (row.cells.length === 2 ? "uid" : "device");
+        input.value = drafts[id] ?? text;
+        input.maxLength = row.cells.length === 2 ? 40 : 60;
+        input.oninput = () => drafts[id] = input.value;
         return input;
       };
       const uid = field(value.uid), device = field(value.device);
@@ -735,8 +743,12 @@ html.light #activeName{text-shadow:none}
       button.className = "btn " + (edit ? "green" : "secondary"); button.textContent = edit ? "SAVE" : "UPDATE";
       button.onclick = async () => {
         if(!edit){ editing.add(p.id); return draw(true); }
-        try { await store(p, uid.value, device.value); editing.delete(p.id); msg("Saved: " + p.name); draw(true); }
-        catch(e) { msg("Could not save: " + (e.code || e.message)); }
+        try { await store(p, uid.value, device.value); editing.delete(p.id); delete drafts[p.id + "|uid"]; delete drafts[p.id + "|device"]; warn.textContent = ""; msg("Saved: " + p.name); draw(true); }
+        catch(e) {
+          console.error(e);
+          if(/permission/i.test(e.code || e.message)) warn.textContent = blocked;
+          msg("Could not save: " + (e.code || e.message));
+        }
       };
       cell(can ? button : "");
       return row;
@@ -762,7 +774,7 @@ html.light #activeName{text-shadow:none}
   setInterval(() => {
     if(!watching && window.firebase && firebase.apps.length){
       watching = true;
-      firebase.database().ref("info").on("value", s => { online = s.val() || {}; if(session.role === "admin") db.info = online; });
+      firebase.database().ref("info").on("value", s => { online = s.val() || {}; warn.textContent = ""; if(session.role === "admin") db.info = online; }, () => warn.textContent = blocked);
     }
     if(!session.role){ drawn = ""; return; }
     const p = current(), v = p && info(p.id);
