@@ -431,3 +431,133 @@ html.light #activeName{text-shadow:none}
     }
   }, 500);
 })();
+
+/* team poster maker */
+(function(){
+  const open = document.createElement("button");
+  open.className = "btn green";
+  open.id = "posterOpen";
+  open.textContent = "MAKE TEAM POSTER";
+  $("dashBody").after(open);
+
+  const box = document.createElement("div");
+  box.id = "posterBox";
+  box.style.cssText = "display:none;position:fixed;inset:0;z-index:130;overflow:auto;background:rgba(3,3,8,.96);padding:14px";
+  const range = (id, label, min, max) => `<div class="field"><label>${label}</label><input id="${id}" type="range" min="${min}" max="${max}"></div>`;
+  box.innerHTML = '<div style="max-width:520px;margin:auto"><canvas id="posterCanvas" style="width:100%;border-radius:8px"></canvas>' +
+    '<div class="field"><label>TITLE</label><input id="posterTitle" value="SOTP BID 2K26"></div><div class="field"><label>SUBTITLE</label><input id="posterSub" value="SEASON 4"></div><div class="field"><label>SLOGAN</label><input id="posterSlogan" value="ONE TEAM, ONE DREAM!"></div>' +
+    '<div class="field"><label>EDIT PLAYER PHOTO</label><select id="posterWho"></select></div><div class="field"><label>CHOOSE A NEW PHOTO</label><input id="posterFile" type="file" accept="image/*"></div>' +
+    range("posterZoom", "ZOOM", 100, 300) + range("posterX", "MOVE LEFT / RIGHT", -100, 100) + range("posterY", "MOVE UP / DOWN", -100, 100) + range("posterLight", "BRIGHTNESS", 50, 160) +
+    '<button class="btn green">DOWNLOAD PNG</button> <button class="btn secondary">CLOSE</button></div>';
+  document.body.appendChild(box);
+  const canvas = $("posterCanvas"), who = $("posterWho"), [save, close] = box.querySelectorAll("button");
+  const sliders = {zoom: $("posterZoom"), x: $("posterX"), y: $("posterY"), light: $("posterLight")};
+  const edits = {};
+  let team = null, squad = [], logo = null;
+
+  const load = src => new Promise(done => {
+    if(!src) return done(null);
+    const img = new Image();
+    img.crossOrigin = "anonymous";
+    img.onload = () => done(img);
+    img.onerror = () => done(null);
+    img.src = src;
+  });
+  const edit = id => edits[id] || (edits[id] = {zoom: 100, x: 0, y: 0, light: 100, img: null});
+
+  function draw(){
+    const g = canvas.getContext("2d");
+    if(!g || !team) return;
+    const W = 1080, cols = 3, cw = 320, ch = 420, gap = 30, top = 560;
+    const rows = Math.max(1, Math.ceil(squad.length / cols));
+    canvas.width = W;
+    canvas.height = top + rows * (ch + gap) + 170;
+    const H = canvas.height;
+    const bg = g.createRadialGradient(W / 2, 380, 50, W / 2, 500, H * .75);
+    bg.addColorStop(0, "#4a3612"); bg.addColorStop(.45, "#17110a"); bg.addColorStop(1, "#050403");
+    g.fillStyle = bg; g.fillRect(0, 0, W, H);
+    for(let i = 0; i < 260; i++){
+      g.fillStyle = "rgba(255,200,90," + (.08 + (i % 7) / 18) + ")";
+      g.beginPath(); g.arc((i * 397) % W, (i * 631) % H, 1 + i % 3, 0, 7); g.fill();
+    }
+    const gold = g.createLinearGradient(0, 0, W, 0);
+    gold.addColorStop(0, "#8a6424"); gold.addColorStop(.5, "#ffe29a"); gold.addColorStop(1, "#8a6424");
+    g.strokeStyle = gold; g.lineWidth = 4; g.strokeRect(18, 18, W - 36, H - 36);
+    const text = (s, y, size, color, x = W / 2, max = 1000) => {
+      g.fillStyle = color; g.textAlign = "center";
+      g.font = "bold " + size + "px 'Chakra Petch', Arial, sans-serif";
+      g.fillText(s, x, y, max);
+    };
+    text($("posterTitle").value, 130, 100, gold);
+    text($("posterSub").value, 190, 38, "#f5e6c4");
+    text("eFOOTBALL TOURNAMENT", 235, 26, "#d9d2c3");
+    if(logo){
+      const k = Math.min(240 / logo.width, 240 / logo.height);
+      g.drawImage(logo, W / 2 - logo.width * k / 2, 265 + (240 - logo.height * k) / 2, logo.width * k, logo.height * k);
+    }
+    text(team.name, 545, 52, gold);
+    squad.forEach((p, i) => {
+      const row = Math.floor(i / cols), inRow = Math.min(cols, squad.length - row * cols);
+      const x = (W - inRow * cw - (inRow - 1) * gap) / 2 + (i % cols) * (cw + gap);
+      const y = top + 20 + row * (ch + gap), e = edit(p.id), img = e.img;
+      g.save();
+      g.beginPath(); g.rect(x, y, cw, ch); g.clip();
+      g.fillStyle = "#1d160c"; g.fillRect(x, y, cw, ch);
+      if(img){
+        const k = Math.max(cw / img.width, ch / img.height) * e.zoom / 100;
+        const w = img.width * k, h = img.height * k;
+        g.filter = "brightness(" + e.light + "%)";
+        g.drawImage(img, x + (cw - w) / 2 + e.x / 100 * cw / 2, y + (ch - h) / 2 + e.y / 100 * ch / 2, w, h);
+        g.filter = "none";
+      } else text(p.name.slice(0, 1).toUpperCase(), y + 220, 150, "#6d5426", x + cw / 2);
+      const shade = g.createLinearGradient(0, y + ch - 160, 0, y + ch);
+      shade.addColorStop(0, "rgba(0,0,0,0)"); shade.addColorStop(1, "#000");
+      g.fillStyle = shade; g.fillRect(x, y + ch - 160, cw, 160);
+      g.restore();
+      g.strokeStyle = gold; g.lineWidth = 4; g.strokeRect(x, y, cw, ch);
+      g.fillStyle = "#0b0805"; g.fillRect(x + 12, y + ch - 92, cw - 24, 80); g.strokeRect(x + 12, y + ch - 92, cw - 24, 80);
+      text("NAME:", y + ch - 66, 18, "#d9d2c3", x + cw / 2);
+      text(p.name.toUpperCase(), y + ch - 26, 38, gold, x + cw / 2, cw - 44);
+    });
+    text($("posterSlogan").value, H - 90, 58, gold);
+    text("WE PLAY. WE WIN. " + team.name, H - 46, 24, "#d9d2c3");
+  }
+
+  const sync = () => { const e = edit(Number(who.value)); for(const k in sliders) sliders[k].value = e[k]; };
+  open.onclick = async () => {
+    team = teamBy(session.role === "owner" ? session.team : Number($("dashTeam").value));
+    if(!team) return;
+    squad = team.players.map(id => db.players.find(p => p.id === id)).filter(Boolean);
+    if(!squad.length) return msg("This team has no players yet");
+    who.replaceChildren(...squad.map(p => new Option(p.name, p.id)));
+    sync();
+    box.style.display = "block";
+    draw();
+    logo = await load(team.logo || team.name.toLowerCase().replace(/[^a-z0-9]/g,"") + ".png");
+    await Promise.all(squad.map(async p => { const e = edit(p.id); if(!e.img) e.img = await load(p.photo); }));
+    draw();
+  };
+  who.onchange = sync;
+  for(const k in sliders) sliders[k].oninput = () => { edit(Number(who.value))[k] = Number(sliders[k].value); draw(); };
+  ["posterTitle", "posterSub", "posterSlogan"].forEach(id => $(id).oninput = draw);
+  $("posterFile").onchange = ev => {
+    const file = ev.target.files[0];
+    if(!file) return;
+    const id = Number(who.value), reader = new FileReader();
+    reader.onload = async () => { edit(id).img = await load(reader.result); draw(); };
+    reader.readAsDataURL(file);
+    ev.target.value = "";
+  };
+  save.onclick = () => {
+    try {
+      canvas.toBlob(blob => {
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(blob);
+        a.download = team.name.replace(/\s+/g, "-") + "-poster.png";
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+      });
+    } catch(e) { msg("Could not download. Upload the photos instead of using web links."); }
+  };
+  close.onclick = () => box.style.display = "none";
+})();
