@@ -829,8 +829,9 @@ html.light #activeName{text-shadow:none}
   button.textContent = "SIGN IN";
   out.before(button);
   const home = document.createElement("div");
-  home.style.cssText = "text-align:center;padding:60px 10px";
-  home.innerHTML = '<div class="eyebrow">LIVE BID AUCTION</div><h1>SOTP BID TOURNAMENT</h1><p class="muted">Tap SIGN IN at the top to continue.</p>';
+  home.id = "homeView";
+  home.style.cssText = "text-align:center;padding:20px 0";
+  home.innerHTML = '<div class="eyebrow">LIVE BID AUCTION</div><h1>SOTP BID TOURNAMENT</h1><div id="homeLive"></div>';
   card.before(home);
   card.style.marginTop = "0";
   let open = false;
@@ -844,5 +845,53 @@ html.light #activeName{text-shadow:none}
   }
   button.onclick = () => { open = true; update(); scrollTo(0, 0); };
   new MutationObserver(update).observe(app, {attributes: true, attributeFilter: ["class"]});
+  update();
+})();
+
+/* public home page: everyone can watch without signing in */
+(function(){
+  const css = document.createElement("style");
+  css.textContent = `
+#homeLive{text-align:left}
+.homeSlide{overflow:hidden;margin:14px 0}
+.homeTrack{display:flex;width:max-content;animation:slide 20s linear infinite}
+.homeTrack>div{flex:none;width:130px;margin-right:10px;text-align:center;font-size:11px;font-weight:700}
+.homeTrack img{width:80px;height:80px;object-fit:contain;display:block;margin:0 auto 6px}
+#homeLive td img{width:34px;height:34px;object-fit:cover;border-radius:6px;vertical-align:middle;margin-right:8px}`;
+  document.head.appendChild(css);
+  const box = $("homeLive");
+  box.innerHTML = '<div class="homeSlide"></div><div class="card" id="homeNow"></div><div class="card"><div class="head"><h3>ALL PLAYERS</h3></div><input type="search" id="homeSearch" placeholder="Search player or team" style="width:100%;padding:10px;margin-bottom:10px;border-radius:6px;border:1px solid var(--line);background:var(--panel);color:var(--txt)"><div class="tablewrap"><table><thead><tr><th>PLAYER</th><th>TEAM</th><th>PRICE</th><th>USER ID</th><th>DEVICE</th></tr></thead><tbody></tbody></table></div></div>';
+  const slide = box.querySelector(".homeSlide"), rows = box.querySelector("tbody"), search = $("homeSearch");
+  let online = null, watching = false, logos = "", drawn = "";
+  const money = n => "৳" + Number(n).toLocaleString("en-IN");
+  const logoOf = t => t.logo || t.name.toLowerCase().replace(/[^a-z0-9]/g,"") + ".png";
+
+  function update(){
+    if(!watching && window.firebase && firebase.apps.length){
+      watching = true;
+      firebase.database().ref("info").on("value", s => online = s.val() || {}, () => {});
+    }
+    if(session.role) return;
+    const key = db.teams.map(logoOf).join();
+    if(key !== logos){
+      logos = key;
+      const card = t => `<div><img src="${esc(logoOf(t))}" alt="" onerror="this.style.visibility='hidden'">${esc(t.name)}</div>`;
+      slide.innerHTML = '<div class="homeTrack">' + [1, 2, 3, 4].map(() => db.teams.map(card).join("")).join("") + '</div>';
+    }
+    const p = current(), leader = p && teamBy(p.bidTeam);
+    const now = p ? `<span class="live">LIVE AUCTION</span><h2>${esc(p.name)}</h2><p>Current bid: <b>${money(p.bid)}</b> • ${leader ? esc(leader.name) : "No bids yet"}</p>` : '<span class="muted">No player in the auction right now.</span>';
+    const q = search.value.trim().toLowerCase();
+    const list = db.players.map(x => {
+      const t = teamBy(x.team), v = (online || db.info || {})["p" + x.id] || {};
+      return {name: x.name, photo: x.photo, team: t ? t.name : x.status === "unsold" ? "Unsold" : "Not sold yet", price: x.status === "sold" ? money(x.bid) : "—", uid: v.uid || "—", device: v.device || "—"};
+    }).filter(x => (x.name + " " + x.team).toLowerCase().includes(q));
+    const all = JSON.stringify([now, list]);
+    if(all === drawn) return;
+    drawn = all;
+    $("homeNow").innerHTML = now;
+    rows.innerHTML = list.map(x => `<tr><td>${x.photo ? `<img src="${esc(x.photo)}" alt="" onerror="this.remove()">` : ""}<b>${esc(x.name)}</b></td><td>${esc(x.team)}</td><td>${x.price}</td><td>${esc(x.uid)}</td><td>${esc(x.device)}</td></tr>`).join("") || '<tr><td colspan="5">No players yet.</td></tr>';
+  }
+  search.oninput = update;
+  setInterval(update, 500);
   update();
 })();
