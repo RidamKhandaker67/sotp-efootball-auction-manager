@@ -846,6 +846,7 @@ window.deselectPlayer=function(){
   const card=m=>'<div class="item" style="display:block"><small>'+esc(m.label)+'</small><div style="font-size:18px;font-weight:700;margin:6px 0">'+tn(m.a)+' <span style="color:var(--red)">VS</span> '+tn(m.b)+'</div>'+
     (m.pairs||[]).map((p,i)=>'<div style="display:grid;grid-template-columns:1fr auto 1fr;gap:8px;padding:3px 0;border-top:1px solid var(--line)"><span style="text-align:right">'+pn(p[0])+'</span><b style="color:var(--gold)">'+(m.score?.[i]?m.score[i][0]+" - "+m.score[i][1]:i+1)+'</b><span>'+pn(p[1])+'</span></div>').join("")+
     (session.role==="admin"?'<button class="btn" style="margin-top:8px" onclick="drawMatch(\''+m.id+'\')">'+(m.pairs?.length?"REDRAW":"DRAW PLAYERS")+'</button>'+(m.pairs?.length?' <button class="btn green" style="margin-top:8px" onclick="scoreMatch(\''+m.id+'\')">ENTER SCORE</button>':""):"")+
+    (m.pairs?.length?' <button class="btn" style="margin-top:8px" onclick="viewLineup(\''+m.id+'\')">LINEUP</button>':"")+
     (m.pairs?.length?' <button class="btn secondary" style="margin-top:8px" onclick="matchCard(\''+m.id+'\')">MATCH CARD</button>':"")+
     (m.score?'<div style="margin-top:8px;font-weight:700;color:var(--cyan)">RESULT (duels won): '+wins(m,0)+' - '+wins(m,1)+'</div>':"")+'</div>';
   const wins=(m,s)=>(m.score||[]).filter(g=>g&&g[s]>g[1-s]).length;
@@ -942,6 +943,38 @@ window.deselectPlayer=function(){
     };
     $("mClose").onclick=()=>{keep();box.style.display="none"};
   };
+  const view=document.createElement("div");
+  view.id="lineup";view.style.cssText="display:none;position:fixed;inset:0;z-index:45;background:rgba(0,0,0,.85);overflow:auto;padding:12px";
+  document.body.appendChild(view);
+  let open="";
+  const face=(src,name,rank,key)=>'<span class="lu-face"><span class="lu-pic">'+(src?'<img src="'+esc(src).replace(/"/g,"&quot;")+'" alt="" onerror="this.parentNode.textContent=\'⚽\'">':esc((name||"?")[0]))+'</span>'+(rank?'<i class="lu-rank">'+esc(String(rank))+'</i>':"")+(key?'<i class="lu-key">'+key+'</i>':"")+'</span>';
+  const logo=t=>'<span class="lu-face big"><span class="lu-pic">'+(t?'<img src="'+(t.logo||t.name.toLowerCase().replace(/[^a-z0-9]/g,"")+".png")+'" alt="" onerror="this.parentNode.textContent=\'⚽\'">':"?")+'</span></span>';
+  function showLineup(){
+    const m=all().find(x=>x.id===open);
+    if(!m){view.style.display="none";open="";return}
+    const A=teamBy(m.a),B=teamBy(m.b),player=id=>db.players.find(p=>p.id===id);
+    const captain=t=>db.players.find(p=>t&&p.name.toLowerCase()===String(t.owner).toLowerCase())?.photo;
+    const row=(i)=>{
+      if(!m.pairs[i])return "";
+      const a=player(m.pairs[i][0]),b=player(m.pairs[i][1]),g=m.score?.[i];
+      return '<div class="lu-row"><span class="r">'+esc(a?.name||"—")+'</span>'+face(a?.photo,a?.name,a?.pos,keySide[i]===0?"🔑":"")+
+        '<b class="lu-vs">'+(g?g[0]+"-"+g[1]:"VS")+'</b>'+face(b?.photo,b?.name,b?.pos,keySide[i]===1?"🔑":"")+'<span>'+esc(b?.name||"—")+'</span></div>';
+    };
+    const played=(m.score||[]).filter(Boolean).length;
+    view.innerHTML='<div class="lu"><button class="btn secondary" onclick="closeLineup()">← BACK</button>'+
+      '<div class="lu-top"><div>'+logo(A)+'<small>'+tn(m.a)+'</small></div><div><small>'+esc(m.date||m.label)+'</small><b class="lu-score">'+wins(m,0)+' - '+wins(m,1)+'</b><small>'+played+' of '+m.pairs.length+' played</small></div><div>'+logo(B)+'<small>'+tn(m.b)+'</small></div></div>'+
+      '<h4>Captain 💎</h4><div class="lu-row"><span class="r">'+esc(A?.owner||"—")+'</span>'+face(captain(A),A?.owner,"","C")+'<b class="lu-vs">|</b>'+face(captain(B),B?.owner,"","C")+'<span>'+esc(B?.owner||"—")+'</span></div>'+
+      [["Star ⭐",[0,1]],["Mid Night 🌙",[2,3,4]],["Non Star",[5,6]]].map(([n,idx])=>'<h4>'+n+'</h4>'+idx.map(row).join("")).join("")+'</div>';
+    view.style.display="block";
+  }
+  window.viewLineup=id=>{open=id;showLineup();view.scrollTop=0};
+  window.closeLineup=()=>{open="";view.style.display="none"};
+  view.addEventListener("load",e=>{
+    const i=e.target;
+    if(i.tagName==="IMG")i.classList.toggle("lu-card",Math.abs(i.naturalWidth/i.naturalHeight-1638/2048)<0.005);
+  },true);
+  const redraw=render;
+  render=function(){redraw();if(open)showLineup()};
   function standings(){
     const rows=db.teams.map(t=>({id:t.id,name:t.name,p:0,w:0,d:0,l:0,dw:0,dl:0,gf:0,ga:0,pts:0}));
     (db.fix?.league||[]).filter(full).forEach(m=>{
@@ -980,4 +1013,23 @@ window.deselectPlayer=function(){
   render();
 })();
 </script>
+<style>
+.lu{max-width:760px;margin:0 auto;background:#17181d;border-radius:12px;padding:14px}
+.lu-top{display:grid;grid-template-columns:1fr 1fr 1fr;align-items:center;text-align:center;gap:8px;padding:12px 0 16px;border-bottom:2px solid var(--line)}
+.lu-top small{display:block;color:var(--muted)}
+.lu-score{display:block;font-size:40px;color:var(--red)}
+.lu h4{margin:20px 0 4px;color:var(--muted);font-size:16px}
+.lu-row{display:grid;grid-template-columns:1fr 58px 42px 58px 1fr;align-items:center;gap:8px;margin:14px 0;font-weight:700}
+.lu-row .r{text-align:right}
+.lu-vs{text-align:center;background:#2a2c33;border-radius:20px;padding:4px 0;font-size:13px;color:var(--muted)}
+.lu-face{position:relative;display:inline-block;width:58px;height:58px}
+.lu-face.big{width:68px;height:68px}
+.lu-pic{display:flex;align-items:center;justify-content:center;width:100%;height:100%;border-radius:50%;overflow:hidden;position:relative;background:#2a2c33;font-size:24px}
+.lu-pic img{width:100%;height:100%;object-fit:cover;object-position:top}
+.lu-pic img.lu-card{position:absolute;max-width:none;width:433.3%;height:541.8%;left:-297.6%;top:-317.5%;object-fit:fill}
+.lu-rank,.lu-key{position:absolute;font-style:normal;font-size:11px;font-weight:700;line-height:1;z-index:1}
+.lu-rank{bottom:-7px;left:50%;transform:translateX(-50%);background:#2f86ff;color:#fff;border-radius:9px;padding:3px 7px;white-space:nowrap}
+.lu-key{top:-5px;right:-6px;background:var(--gold);color:#17181d;border-radius:10px;padding:3px 5px}
+@media(max-width:560px){.lu-row{grid-template-columns:1fr 46px 32px 46px 1fr;gap:5px;font-size:12px}.lu-face{width:46px;height:46px}}
+</style>
 </body></html>
