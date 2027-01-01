@@ -1355,6 +1355,29 @@ window.deselectPlayer=function(){
   const section=(title,sub,list,extra)=>'<div class="card" style="padding:16px;margin-bottom:16px"><h3>'+title+'</h3><small>'+sub+'</small>'+extra+'<div class="list" style="margin-top:12px">'+(list?.length?list.map(card).join(""):'<span class="muted">Not created yet.</span>')+'</div></div>';
   const select=(id,v)=>'<select id="'+id+'" style="margin:6px 6px 0 0;padding:8px;background:#0b0819;color:var(--txt);border:1px solid var(--line)"><option value="">'+(id[0]==="q"?"Rank "+id[1]:"Finalist "+id[1])+'</option>'+db.teams.map(t=>'<option value="'+t.id+'"'+(String(t.id)===v?" selected":"")+'>'+esc(t.name)+'</option>').join("")+'</select>';
 
+  // PUBLIC VIEW: login chara sobai points table ar matchday dekhbe (shudhu dekha)
+  const pub=document.createElement("div");
+  pub.id="publicFix";pub.style.marginTop="20px";
+  $("loginView").after(pub);
+  let shownPub="";
+  function showPublic(){
+    const hide=!$("appView").classList.contains("hidden");
+    pub.style.display=hide?"none":"";
+    if(hide)return;
+    const f=db.fix||{},list=[...(f.league||[]),...(f.semi||[]),...(f.final||[])],days={};
+    list.forEach(m=>(days[m.label]=days[m.label]||[]).push(m));
+    const row=m=>{
+      const d=dates(m).filter(Boolean).join(" / ");
+      return '<div class="item" style="display:grid;grid-template-columns:1fr auto 1fr;gap:10px;text-align:center"><strong style="text-align:right">'+tn(m.a)+'</strong><b style="color:var(--gold)">'+((m.score||[]).some(Boolean)?wins(m,0)+" - "+wins(m,1):"VS")+'</b><strong style="text-align:left">'+tn(m.b)+'</strong>'+
+        (d||full(m)?'<small style="grid-column:1/-1">'+esc(d)+(full(m)?" ✅ Finished":"")+'</small>':"")+'</div>';
+    };
+    const html=table()+'<div class="card" style="padding:16px"><h3>FIXTURES</h3>'+
+      (list.length?Object.entries(days).map(([label,ms])=>'<h4 style="margin:16px 0 8px;color:var(--cyan)">'+esc(label)+'</h4><div class="list">'+ms.map(row).join("")+'</div>').join(""):'<span class="muted">Fixture not generated yet.</span>')+'</div>';
+    if(html!==shownPub){shownPub=html;pub.innerHTML=html}
+  }
+  setInterval(showPublic,1000);
+  showPublic();
+
   const draw=render;
   render=function(){
     draw();
