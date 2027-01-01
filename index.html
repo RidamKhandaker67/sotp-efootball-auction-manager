@@ -65,36 +65,24 @@ function importData(e){if(!adminOnly())return;let f=e.target.files[0];if(!f)retu
 function resetAll(){if(!adminOnly()||!confirm("This deletes all current teams, players and history. Continue?"))return;db=JSON.parse(JSON.stringify(seed));persist();updateLoginTeams();msg("All demo data reset.")}
 updateLoginTeams();
 </script>
-<script>
-function minP(){return db.minPlayers||7}
-function maxP(){return db.maxPlayers||10}
-function basePrice(){return db.basePrice||1000}
-function steps(){return db.steps||[500,1000,5000]}
-</script>
 <script src="sotp.js"></script>
 <script>
 (function(){
-  const BUDGET=100000;
+  const MIN=7, MAX=10, BASE=1000, BUDGET=100000, STEPS=[500,1000,5000];
   const draw=render;
   render=function(){
-    db.settings.increment=basePrice();
+    db.settings.increment=BASE;
     db.teams.forEach(t=>t.budget=BUDGET);
-    db.players.forEach(p=>{if(p.status==="sold")return;p.base=basePrice();if(!p.bidTeam&&(p.id!==db.active||p.bid<p.base))p.bid=p.base});
+    db.players.forEach(p=>{p.base=BASE;if(p.status!=="sold"&&(!p.bidTeam&&(p.id!==db.active||p.bid<BASE)))p.bid=BASE});
     draw();
     // team owner: shudhu nijer team, box lock
     const own=session.role==="owner"&&teamBy(session.team), sel=$("bidTeam");
     if(own){sel.innerHTML=`<option value="${own.id}">${esc(own.name)} · ${cash(own.budget-own.spent)}</option>`;}
     sel.disabled=!!own;
-    document.querySelector("#bidPanel .head span").textContent="Max "+maxP()+" player";
-    $("interestBtn").textContent="INTEREST (BASE ৳"+basePrice().toLocaleString("en-IN")+")";
+    document.querySelector("#bidPanel .head span").textContent="Max "+MAX+" player";
     $("interestBtn").disabled=!current()||!!current().bidTeam;
-    const grid=$("interestBtn").previousElementSibling;
-    if(grid.dataset.steps!==steps().join()){
-      grid.dataset.steps=steps().join();
-      grid.replaceChildren(...steps().map(n=>{const el=document.createElement("button");el.className="btn";el.textContent="+"+n.toLocaleString("en-IN");el.onclick=()=>placeBid(n);return el}));
-    }
-    [...grid.children].forEach((el,i)=>{const n=steps()[i];el.textContent="+"+n.toLocaleString("en-IN");el.disabled=n>=5000&&!(current()&&current().bid>=n)});
-    document.querySelectorAll("#budgetGrid .team small").forEach((el,i)=>{const t=db.teams[i];el.textContent=t.owner+" • "+t.players.length+"/"+maxP()+" signed (min "+minP()+")"});
+    document.querySelectorAll("#bidPanel button[onclick^=placeBid]:not(#interestBtn)").forEach((b,i)=>{b.textContent="+"+STEPS[i];b.disabled=STEPS[i]===5000&&!(current()&&current().bid>=5000)});
+    document.querySelectorAll("#budgetGrid .team small").forEach((el,i)=>{const t=db.teams[i];el.textContent=t.owner+" • "+t.players.length+"/"+MAX+" signed (min "+MIN+")"});
     if(session.role==="admin")[...$("playersTable").rows].forEach((row,i)=>{
       const p=db.players[i];
       if(p&&p.status==="unsold")row.lastElementChild.insertAdjacentHTML("afterbegin",`<button class="btn green" onclick="relist(${p.id})">BID AGAIN</button> `);
@@ -104,12 +92,12 @@ function steps(){return db.steps||[500,1000,5000]}
     if(!adminOnly())return;
     const p=db.players.find(x=>x.id===id&&x.status==="unsold");
     if(!p)return;
-    p.status="available";p.bid=basePrice();p.bidTeam=null;
+    p.status="available";p.bid=BASE;p.bidTeam=null;
     persist();msg(p.name+" is back in the auction list");
   };
   window.resetTrial=function(){
     if(!adminOnly()||!confirm("All bids, sold/unsold results and history will be cleared. Players will stay. Continue?"))return;
-    db.players.forEach(p=>{p.status="available";p.team=null;p.bidTeam=null;p.bid=basePrice()});
+    db.players.forEach(p=>{p.status="available";p.team=null;p.bidTeam=null;p.bid=BASE});
     db.teams.forEach(t=>{t.spent=0;t.players=[]});
     db.history=[];db.active=null;
     persist();msg("Auction has been reset");
@@ -124,33 +112,33 @@ function steps(){return db.steps||[500,1000,5000]}
       const name=parts[0], rank=parts[1], photo=parts.slice(2).join(",");
       if(!name||!rank||seen.has(name.toLowerCase())){bad.push(line);return}
       seen.add(name.toLowerCase());
-      db.players.push({id:id++,name,game:"",pos:rank,base:basePrice(),photo,status:"available",bid:basePrice(),bidTeam:null,team:null});
+      db.players.push({id:id++,name,game:"",pos:rank,base:BASE,photo,status:"available",bid:BASE,bidTeam:null,team:null});
       added++;
     });
     $("bulkText").value=bad.join("\n");
     if(added)persist();
     msg(added+" players added"+(bad.length?", "+bad.length+" lines skipped (still in the box)":""));
   };
-  placeBid=function(step=basePrice()){
+  placeBid=function(step=BASE){
     const p=current(),t=teamBy(Number($("bidTeam").value));
     if(!p)return msg("Select a player first.");
     if(!t)return msg("No team available.");
-    if(t.players.length>=maxP())return msg(t.name+" already has "+maxP()+" players");
+    if(t.players.length>=MAX)return msg(t.name+" already has "+MAX+" players");
     if(p.bidTeam===t.id)return msg("This team is already the highest bidder.");
-    if(step>=5000&&p.bid<step)return msg("+"+step+" bidding opens once the bid reaches "+step);
-    if(step===0&&p.bidTeam)return msg("Interest is closed, bid +"+steps()[0]+" or more");
-    const next=p.bid+step, max=t.budget-t.spent-Math.max(0,minP()-t.players.length-1)*basePrice();
-    if(next>max)return msg("Max bid "+cash(Math.max(0,max))+" (min "+minP()+" player rule)");
+    if(step===5000&&p.bid<5000)return msg("+5000 bid 5000 howar por");
+    if(step===0&&p.bidTeam)return msg("Interest is closed, bid +500 or more");
+    const next=p.bid+step, max=t.budget-t.spent-Math.max(0,MIN-t.players.length-1)*BASE;
+    if(next>max)return msg("Max bid "+cash(Math.max(0,max))+" (min "+MIN+" player rule)");
     p.bid=next;p.bidTeam=t.id;
     db.history.unshift({type:"BID",player:p.name,detail:t.name+" placed a bid",price:next,time:Date.now()});
     persist();msg(t.name+" bid "+cash(next));
   };
-  [["pPrice",basePrice()],["tBudget",BUDGET],["bidIncrement",basePrice()]].forEach(([id,v])=>{$(id).value=v;$(id).readOnly=true});
+  [["pPrice",BASE],["tBudget",BUDGET],["bidIncrement",BASE]].forEach(([id,v])=>{$(id).value=v;$(id).readOnly=true});
   render();
 })();
 </script>
 <script src="firebase-config.js"></script>
-<script src="live.js?v=13"></script>
+<script src="live.js?v=7"></script>
 <style>
 .player-stage{grid-template-columns:190px 1fr}.photo{width:190px;height:220px;position:relative}
 .photo img.regcard{position:absolute;max-width:none;width:433.33%;height:468.65%;left:-297.62%;top:-273.46%;object-fit:fill}
@@ -733,7 +721,7 @@ window.deselectPlayer=function(){
     if(!sold(p)||!to)return msg("Select a sold player and a team");
     const from=teamBy(p.team);
     if(from.id===to.id)return msg("Player is already in this team");
-    if(to.players.length>=maxP())return msg(to.name+" already has "+maxP()+" players");
+    if(to.players.length>=10)return msg(to.name+" already has 10 players");
     if(left(to)<p.bid)return msg(to.name+" does not have enough budget");
     if(!confirm("Move "+p.name+" from "+from.name+" to "+to.name+"?"))return;
     take(p,from);give(p,to);log("TRANSFER",p.name,from.name+" → "+to.name,p.bid);
@@ -778,5 +766,99 @@ window.deselectPlayer=function(){
   render();
 })();
 </script>
-<script src="extras.js?v=9"></script>
+<script>
+// FIXTURES: league (single round robin), random 1v1 draw, semi-final, final
+(function(){
+  const N=7;
+  const tab=document.createElement("button");
+  tab.className="tab";tab.textContent="FIXTURES";tab.dataset.page="fixPage";
+  document.querySelector(".tab[data-page='playersPage']").before(tab);
+  const page=document.createElement("section");
+  page.id="fixPage";page.className="page";
+  $("playersPage").before(page);
+  tab.onclick=()=>{
+    document.querySelectorAll(".tab,.page").forEach(e=>e.classList.remove("active"));
+    tab.classList.add("active");page.classList.add("active");render();
+  };
+  document.querySelectorAll(".tab").forEach(t=>{if(t!==tab)t.addEventListener("click",()=>{tab.classList.remove("active");page.classList.remove("active")})});
+
+  const shuffle=a=>{a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
+  const fx=()=>db.fix||(db.fix={league:[],semi:[],final:[]});
+  const all=()=>{const f=db.fix||{};return [...(f.league||[]),...(f.semi||[]),...(f.final||[])]};
+  const tn=id=>esc(teamBy(id)?.name||"—");
+  const pn=id=>esc(db.players.find(p=>p.id===id)?.name||"—");
+  const match=(a,b,label)=>({id:label+"-"+a+"-"+b+"-"+Math.random().toString(36).slice(2,6),label,a,b,pairs:[]});
+  const squad=id=>(teamBy(id)?.players||[]).map(n=>db.players.find(p=>p.id===n)).filter(Boolean);
+
+  window.makeLeague=function(){
+    if(!adminOnly())return;
+    if(fx().league?.length&&!confirm("Replace the current league fixture and its draws?"))return;
+    let ids=shuffle(db.teams.map(t=>t.id));
+    if(ids.length%2)ids.push(0);
+    const list=[],n=ids.length;
+    for(let r=0;r<n-1;r++){
+      for(let i=0;i<n/2;i++){const a=ids[i],b=ids[n-1-i];if(a&&b)list.push(match(a,b,"Matchday "+(r+1)))}
+      ids.splice(1,0,ids.pop());
+    }
+    db.fix={league:list,semi:[],final:[]};persist();msg(list.length+" league matches created");
+  };
+  window.makeSemi=function(){
+    if(!adminOnly())return;
+    const t=[1,2,3,4].map(i=>Number($("q"+i).value));
+    if(t.some(x=>!x)||new Set(t).size<4)return msg("Select 4 different teams");
+    const list=[];
+    [[t[0],t[3],1],[t[1],t[2],2]].forEach(([a,b,k])=>list.push(match(a,b,"Semi-final "+k+" • Leg 1"),match(b,a,"Semi-final "+k+" • Leg 2")));
+    fx().semi=list;fx().final=[];persist();msg("Semi-finals created");
+  };
+  window.makeFinal=function(){
+    if(!adminOnly())return;
+    const a=Number($("f1").value),b=Number($("f2").value);
+    if(!a||!b||a===b)return msg("Select 2 different teams");
+    fx().final=[match(a,b,"Grand Final")];persist();msg("Final created");
+  };
+
+  const box=document.createElement("div");
+  box.style.cssText="display:none;position:fixed;inset:0;background:rgba(0,0,0,.8);z-index:50;align-items:center;justify-content:center;padding:16px";
+  document.body.appendChild(box);
+  window.drawMatch=function(id){
+    if(!adminOnly())return;
+    const m=all().find(x=>x.id===id);
+    const col=(side,tid)=>{
+      const used=m.pairs?.map(p=>p[side])||[];
+      return '<div><b>'+tn(tid)+'</b>'+squad(tid).map((p,i)=>'<label style="display:block;padding:4px 0"><input type="checkbox" data-s="'+side+'" value="'+p.id+'" '+((used.length?used.includes(p.id):i<N)?"checked":"")+'> '+esc(p.name)+'</label>').join("")+'</div>';
+    };
+    if(squad(m.a).length<N||squad(m.b).length<N)return msg("Both teams need at least "+N+" players");
+    box.innerHTML='<div class="card" style="width:100%;max-width:560px;max-height:90vh;overflow:auto;padding:20px"><h3>SELECT '+N+' PLAYERS PER TEAM</h3><div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:12px 0">'+col(0,m.a)+col(1,m.b)+'</div><button class="btn" id="dGo">RANDOM DRAW</button> <button class="btn secondary" id="dNo">CANCEL</button></div>';
+    box.style.display="flex";
+    $("dNo").onclick=()=>box.style.display="none";
+    $("dGo").onclick=()=>{
+      const pick=s=>[...box.querySelectorAll('input[data-s="'+s+'"]:checked')].map(i=>Number(i.value));
+      const A=pick(0),B=pick(1);
+      if(A.length!==N||B.length!==N)return msg("Select exactly "+N+" players from each team");
+      const x=shuffle(A),y=shuffle(B);
+      const live=all().find(z=>z.id===id);
+      live.pairs=x.map((p,i)=>[p,y[i]]);
+      box.style.display="none";persist();msg("Draw complete");
+    };
+  };
+
+  const card=m=>'<div class="item" style="display:block"><small>'+esc(m.label)+'</small><div style="font-size:18px;font-weight:700;margin:6px 0">'+tn(m.a)+' <span style="color:var(--red)">VS</span> '+tn(m.b)+'</div>'+
+    (m.pairs||[]).map((p,i)=>'<div style="display:grid;grid-template-columns:1fr auto 1fr;gap:8px;padding:3px 0;border-top:1px solid var(--line)"><span style="text-align:right">'+pn(p[0])+'</span><b style="color:var(--gold)">'+(i+1)+'</b><span>'+pn(p[1])+'</span></div>').join("")+
+    (session.role==="admin"?'<button class="btn" style="margin-top:8px" onclick="drawMatch(\''+m.id+'\')">'+(m.pairs?.length?"REDRAW":"DRAW PLAYERS")+'</button>':"")+'</div>';
+  const section=(title,sub,list,extra)=>'<div class="card" style="padding:16px;margin-bottom:16px"><h3>'+title+'</h3><small>'+sub+'</small>'+extra+'<div class="list" style="margin-top:12px">'+(list?.length?list.map(card).join(""):'<span class="muted">Not created yet.</span>')+'</div></div>';
+  const select=(id,v)=>'<select id="'+id+'" style="margin:6px 6px 0 0;padding:8px;background:#0b0819;color:var(--txt);border:1px solid var(--line)"><option value="">'+(id[0]==="q"?"Rank "+id[1]:"Finalist "+id[1])+'</option>'+db.teams.map(t=>'<option value="'+t.id+'"'+(String(t.id)===v?" selected":"")+'>'+esc(t.name)+'</option>').join("")+'</select>';
+
+  const draw=render;
+  render=function(){
+    draw();
+    const keep={};["q1","q2","q3","q4","f1","f2"].forEach(i=>keep[i]=$(i)?.value||"");
+    const f=db.fix||{},admin=session.role==="admin";
+    page.innerHTML=
+      section("LEAGUE STAGE","15 Matches • Single Round Robin • Top 4 qualify",f.league,admin?'<div><button class="btn green" style="margin-top:8px" onclick="makeLeague()">GENERATE RANDOM FIXTURE</button></div>':"")+
+      section("SEMI-FINAL","2 Ties • 2 Legs Each • 4 Matches",f.semi,admin?'<div>'+[1,2,3,4].map(i=>select("q"+i,keep["q"+i])).join("")+'<button class="btn" style="margin-top:6px" onclick="makeSemi()">CREATE SEMI-FINALS</button></div>':"")+
+      section("🏆 GRAND FINAL","2 Teams • 1 Champion",f.final,admin?'<div>'+[1,2].map(i=>select("f"+i,keep["f"+i])).join("")+'<button class="btn" style="margin-top:6px" onclick="makeFinal()">CREATE FINAL</button></div>':"");
+  };
+  render();
+})();
+</script>
 </body></html>
