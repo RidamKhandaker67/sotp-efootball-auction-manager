@@ -827,6 +827,7 @@ window.deselectPlayer=function(){
       const used=m.pairs?.map(p=>p[side])||[];
       return '<div><b>'+tn(tid)+'</b>'+squad(tid).map((p,i)=>'<label style="display:block;padding:4px 0"><input type="checkbox" data-s="'+side+'" value="'+p.id+'" '+((used.length?used.includes(p.id):i<N)?"checked":"")+'> '+esc(p.name)+'</label>').join("")+'</div>';
     };
+    if(m.score&&!confirm("Redraw will erase this match score. Continue?"))return;
     if(squad(m.a).length<N||squad(m.b).length<N)return msg("Both teams need at least "+N+" players");
     box.innerHTML='<div class="card" style="width:100%;max-width:560px;max-height:90vh;overflow:auto;padding:20px"><h3>SELECT '+N+' PLAYERS PER TEAM</h3><div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:12px 0">'+col(0,m.a)+col(1,m.b)+'</div><button class="btn" id="dGo">RANDOM DRAW</button> <button class="btn secondary" id="dNo">CANCEL</button></div>';
     box.style.display="flex";
@@ -837,14 +838,55 @@ window.deselectPlayer=function(){
       if(A.length!==N||B.length!==N)return msg("Select exactly "+N+" players from each team");
       const x=shuffle(A),y=shuffle(B);
       const live=all().find(z=>z.id===id);
-      live.pairs=x.map((p,i)=>[p,y[i]]);
+      live.pairs=x.map((p,i)=>[p,y[i]]);live.score=null;
       box.style.display="none";persist();msg("Draw complete");
     };
   };
 
   const card=m=>'<div class="item" style="display:block"><small>'+esc(m.label)+'</small><div style="font-size:18px;font-weight:700;margin:6px 0">'+tn(m.a)+' <span style="color:var(--red)">VS</span> '+tn(m.b)+'</div>'+
-    (m.pairs||[]).map((p,i)=>'<div style="display:grid;grid-template-columns:1fr auto 1fr;gap:8px;padding:3px 0;border-top:1px solid var(--line)"><span style="text-align:right">'+pn(p[0])+'</span><b style="color:var(--gold)">'+(i+1)+'</b><span>'+pn(p[1])+'</span></div>').join("")+
-    (session.role==="admin"?'<button class="btn" style="margin-top:8px" onclick="drawMatch(\''+m.id+'\')">'+(m.pairs?.length?"REDRAW":"DRAW PLAYERS")+'</button>':"")+'</div>';
+    (m.pairs||[]).map((p,i)=>'<div style="display:grid;grid-template-columns:1fr auto 1fr;gap:8px;padding:3px 0;border-top:1px solid var(--line)"><span style="text-align:right">'+pn(p[0])+'</span><b style="color:var(--gold)">'+(m.score?m.score[i][0]+" - "+m.score[i][1]:i+1)+'</b><span>'+pn(p[1])+'</span></div>').join("")+
+    (session.role==="admin"?'<button class="btn" style="margin-top:8px" onclick="drawMatch(\''+m.id+'\')">'+(m.pairs?.length?"REDRAW":"DRAW PLAYERS")+'</button>'+(m.pairs?.length?' <button class="btn green" style="margin-top:8px" onclick="scoreMatch(\''+m.id+'\')">ENTER SCORE</button>':""):"")+
+    (m.score?'<div style="margin-top:8px;font-weight:700;color:var(--cyan)">RESULT (duels won): '+wins(m,0)+' - '+wins(m,1)+'</div>':"")+'</div>';
+  const wins=(m,s)=>m.score.filter(g=>g[s]>g[1-s]).length;
+  const goals=(m,s)=>m.score.reduce((n,g)=>n+g[s],0);
+  window.scoreMatch=function(id){
+    if(!adminOnly())return;
+    const m=all().find(x=>x.id===id);
+    const input=(i,s)=>'<input type="number" min="0" data-i="'+i+'" data-s="'+s+'" value="'+(m.score?m.score[i][s]:"")+'" style="width:52px;padding:6px;text-align:center;background:#0b0819;color:var(--txt);border:1px solid var(--line)">';
+    box.innerHTML='<div class="card" style="width:100%;max-width:560px;max-height:90vh;overflow:auto;padding:20px"><h3>'+tn(m.a)+' VS '+tn(m.b)+'</h3><small>Enter goals for all '+m.pairs.length+' duels</small>'+
+      m.pairs.map((p,i)=>'<div style="display:grid;grid-template-columns:1fr auto auto 1fr;gap:6px;align-items:center;margin-top:8px"><span style="text-align:right">'+pn(p[0])+'</span>'+input(i,0)+input(i,1)+'<span>'+pn(p[1])+'</span></div>').join("")+
+      '<div style="margin-top:14px"><button class="btn" id="sGo">SAVE SCORE</button> <button class="btn secondary" id="sNo">CANCEL</button></div></div>';
+    box.style.display="flex";
+    $("sNo").onclick=()=>box.style.display="none";
+    $("sGo").onclick=()=>{
+      const score=m.pairs.map(()=>[0,0]);
+      for(const el of box.querySelectorAll("input[data-i]")){
+        const v=Number(el.value);
+        if(el.value===""||!Number.isInteger(v)||v<0)return msg("Fill every score with 0 or more");
+        score[el.dataset.i][el.dataset.s]=v;
+      }
+      all().find(x=>x.id===id).score=score;
+      box.style.display="none";persist();msg("Score saved");
+    };
+  };
+  function standings(){
+    const rows=db.teams.map(t=>({id:t.id,name:t.name,p:0,w:0,d:0,l:0,dw:0,dl:0,gf:0,ga:0,pts:0}));
+    (db.fix?.league||[]).filter(m=>m.score).forEach(m=>{
+      [[m.a,0],[m.b,1]].forEach(([tid,s])=>{
+        const r=rows.find(x=>x.id===tid);if(!r)return;
+        const mine=wins(m,s),his=wins(m,1-s);
+        r.p++;r.dw+=mine;r.dl+=his;r.gf+=goals(m,s);r.ga+=goals(m,1-s);
+        if(mine>his){r.w++;r.pts+=3}else if(mine<his)r.l++;else{r.d++;r.pts++}
+      });
+    });
+    return rows.sort((a,b)=>b.pts-a.pts||(b.dw-b.dl)-(a.dw-a.dl)||(b.gf-b.ga)-(a.gf-a.ga)||b.gf-a.gf||a.name.localeCompare(b.name));
+  }
+  const table=()=>{
+    const sign=n=>(n>0?"+":"")+n;
+    return '<div class="card" style="padding:16px;margin-bottom:16px"><h3>POINTS TABLE</h3><div style="overflow-x:auto"><table style="width:100%;text-align:center;white-space:nowrap"><thead><tr>'+["#","TEAM","P","W","D","L","DUEL W-L","GF","GA","GD","PTS"].map(h=>"<th>"+h+"</th>").join("")+'</tr></thead><tbody>'+
+      standings().map((r,i)=>'<tr'+(i<4?' style="background:rgba(198,255,61,.09)"':'')+'><td>'+(i+1)+'</td><td style="text-align:left"><b>'+esc(r.name)+'</b></td><td>'+[r.p,r.w,r.d,r.l,r.dw+"-"+r.dl,r.gf,r.ga,sign(r.gf-r.ga)].join("</td><td>")+'</td><td><b style="color:var(--gold);font-size:18px">'+r.pts+'</b></td></tr>').join("")+
+      '</tbody></table></div><small>Top 4 qualify. Win 3, draw 1, loss 0.</small></div>';
+  };
   const section=(title,sub,list,extra)=>'<div class="card" style="padding:16px;margin-bottom:16px"><h3>'+title+'</h3><small>'+sub+'</small>'+extra+'<div class="list" style="margin-top:12px">'+(list?.length?list.map(card).join(""):'<span class="muted">Not created yet.</span>')+'</div></div>';
   const select=(id,v)=>'<select id="'+id+'" style="margin:6px 6px 0 0;padding:8px;background:#0b0819;color:var(--txt);border:1px solid var(--line)"><option value="">'+(id[0]==="q"?"Rank "+id[1]:"Finalist "+id[1])+'</option>'+db.teams.map(t=>'<option value="'+t.id+'"'+(String(t.id)===v?" selected":"")+'>'+esc(t.name)+'</option>').join("")+'</select>';
 
@@ -853,7 +895,9 @@ window.deselectPlayer=function(){
     draw();
     const keep={};["q1","q2","q3","q4","f1","f2"].forEach(i=>keep[i]=$(i)?.value||"");
     const f=db.fix||{},admin=session.role==="admin";
-    page.innerHTML=
+    const league=f.league||[];
+    if(league.length&&league.every(m=>m.score))standings().slice(0,4).forEach((r,i)=>{if(!keep["q"+(i+1)])keep["q"+(i+1)]=String(r.id)});
+    page.innerHTML=table()+
       section("LEAGUE STAGE","15 Matches • Single Round Robin • Top 4 qualify",f.league,admin?'<div><button class="btn green" style="margin-top:8px" onclick="makeLeague()">GENERATE RANDOM FIXTURE</button></div>':"")+
       section("SEMI-FINAL","2 Ties • 2 Legs Each • 4 Matches",f.semi,admin?'<div>'+[1,2,3,4].map(i=>select("q"+i,keep["q"+i])).join("")+'<button class="btn" style="margin-top:6px" onclick="makeSemi()">CREATE SEMI-FINALS</button></div>':"")+
       section("🏆 GRAND FINAL","2 Teams • 1 Champion",f.final,admin?'<div>'+[1,2].map(i=>select("f"+i,keep["f"+i])).join("")+'<button class="btn" style="margin-top:6px" onclick="makeFinal()">CREATE FINAL</button></div>':"");
