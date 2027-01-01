@@ -19,18 +19,36 @@
   const maxP = () => db.settings.maxP || 10;
   const limit = t => t.players.length >= maxP() ? 0 : t.budget - t.spent - Math.max(0, (db.settings.minP || 7) - 1 - t.players.length) * 1000;
 
+  // screen er niche dekhay data online e save holo kina
+  const badge=document.createElement("div");
+  badge.style.cssText="position:fixed;left:8px;bottom:8px;z-index:90;font-size:12px;font-weight:700;padding:5px 10px;border-radius:12px;background:#1b1536;color:#c6ff3d;pointer-events:none;max-width:80vw";
+  document.body.appendChild(badge);
+  const status = (text, bad) => { badge.textContent = text; badge.style.background = bad ? "#ff2d55" : "#1b1536"; badge.style.color = bad ? "#fff" : "#c6ff3d"; };
+  status("● ONLINE");
+  const notSaved = e => status("NOT SAVED ONLINE: " + ((e && (e.code || e.message)) || "unknown"), true);
+
   function publish(){
     if(session.role !== "admin") return;
-    const p = current(), max = {};
-    db.teams.forEach(t => max[slug(t)] = limit(t));
-    const leader = p && p.bidTeam ? slug(teamBy(p.bidTeam)) : "";
-    const copy = Object.assign({}, db, {teams: db.teams.map(t => Object.assign({}, t, {pin: ""}))});
-    if(!leader) base.ref("bid").remove().catch(fail);
-    base.ref("auction").set({active: p ? p.id : 0, bid: p ? p.bid : 0, inc: Number(db.settings.increment), leader, max}).catch(fail);
-    synced = JSON.stringify(copy);
-    base.ref("state").set(synced).catch(fail);
+    try {
+      // age player/team data save hobe, tarpor auction er tottho
+      const copy = Object.assign({}, db, {teams: db.teams.map(t => Object.assign({}, t, {pin: ""}))});
+      synced = JSON.stringify(copy);
+      status("Saving...");
+      base.ref("state").set(synced).then(() => status("✓ Saved online")).catch(notSaved);
+
+      const p = current(), max = {};
+      db.teams.forEach(t => { if(slug(t)) max[slug(t)] = limit(t) || 0; });
+      const team = p && p.bidTeam ? teamBy(p.bidTeam) : null;
+      const leader = team ? slug(team) : "";
+      if(!leader) base.ref("bid").remove().catch(fail);
+      base.ref("auction").set({active: p ? p.id : 0, bid: p ? Number(p.bid) || 0 : 0, inc: Number(db.settings.increment) || 1000, leader, max}).catch(notSaved);
+    } catch(e) { notSaved(e); }
   }
-  persist = function(){ save(); publish(); };
+  persist = function(){
+    try { save(); }
+    catch(e) { render(); }   // browser storage full holeo online e jabe
+    publish();
+  };
 
   function apply(){
     const b = lastBid, p = current();
@@ -51,7 +69,7 @@
     synced = s.val();
     db = JSON.parse(synced);
     // onno admin er change: nijer browser e save kori, abar pathai na
-    if(session.role === "admin") return save();
+    if(session.role === "admin"){ try { save(); } catch(e) { render(); } return; }
     render();
     if(!session.role) updateLoginTeams();
   });
@@ -69,7 +87,7 @@
     if(role === "admin"){
       try { online = (await base.ref("state").once("value")).val(); }
       catch(e) { return fail(); }
-      if(online){ synced = online; db = JSON.parse(online); save(); }
+      if(online){ synced = online; db = JSON.parse(online); try { save(); } catch(e) { render(); } }
     }
     await enter();
     if(role === "owner") $("bidPanel").classList.remove("hidden");
