@@ -1356,14 +1356,64 @@ window.deselectPlayer=function(){
   const select=(id,v)=>'<select id="'+id+'" style="margin:6px 6px 0 0;padding:8px;background:#0b0819;color:var(--txt);border:1px solid var(--line)"><option value="">'+(id[0]==="q"?"Rank "+id[1]:"Finalist "+id[1])+'</option>'+db.teams.map(t=>'<option value="'+t.id+'"'+(String(t.id)===v?" selected":"")+'>'+esc(t.name)+'</option>').join("")+'</select>';
 
   // PUBLIC VIEW: login chara sobai points table ar matchday dekhbe (shudhu dekha)
+  // PLAYER DETAILS: photo, rank, team, dam ar match record
+  function playerCard(p){
+    const t=teamBy(p.team),r={p:0,w:0,d:0,l:0,f:0,a:0};
+    [...(db.fix?.league||[]),...(db.fix?.semi||[]),...(db.fix?.final||[])].forEach(m=>(m.pairs||[]).forEach((pair,i)=>{
+      const k=pair.indexOf(p.id),g=m.score?.[i];
+      if(k<0||!g)return;
+      r.p++;r.f+=g[k];r.a+=g[1-k];r[g[k]>g[1-k]?"w":g[k]<g[1-k]?"l":"d"]++;
+    }));
+    return '<div class="item" style="justify-content:flex-start;align-items:flex-start;gap:14px">'+face(p.photo,p.name,"","")+
+      '<div><strong style="font-size:14px">'+esc(p.name)+'</strong><small>COBEG Rank: '+esc(p.pos)+'</small><small>Team: '+(t?esc(t.name):"—")+'</small><small>'+(p.status==="sold"?"Sold • "+cash(p.bid):esc(p.status.toUpperCase())+" • Base "+cash(p.base))+'</small>'+
+      '<small style="color:var(--cyan)">Played '+r.p+' • Won '+r.w+' • Draw '+r.d+' • Lost '+r.l+'</small><small style="color:var(--cyan)">Goals '+r.f+' • Conceded '+r.a+'</small></div></div>';
+  }
+  function playerPanel(host){
+    host.innerHTML='<div class="card" style="padding:16px"><h3>PLAYER DETAILS</h3><input type="search" placeholder="Search player, team or rank" style="width:100%;padding:10px;margin:8px 0 12px;border-radius:6px;border:1px solid var(--line);background:var(--panel);color:var(--txt);font:inherit"><div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px"></div></div>';
+    const search=host.querySelector("input"),grid=search.nextElementSibling;
+    let shown="";
+    const update=()=>{
+      const q=search.value.trim().toLowerCase();
+      const html=db.players.filter(p=>(p.name+" "+(teamBy(p.team)?.name||"")+" "+p.pos).toLowerCase().includes(q)).map(playerCard).join("")||'<span class="muted">No players found.</span>';
+      if(html!==shown){shown=html;grid.innerHTML=html}
+    };
+    search.oninput=update;
+    host.addEventListener("load",e=>{
+      const i=e.target;
+      if(i.tagName==="IMG")i.classList.toggle("lu-card",Math.abs(i.naturalWidth/i.naturalHeight-1638/2048)<0.005);
+    },true);
+    return update;
+  }
+  const detailTab=document.createElement("button");
+  detailTab.className="tab";detailTab.textContent="PLAYER DETAILS";detailTab.dataset.page="detailPage";
+  document.querySelector(".tab[data-page='teamsPage']").before(detailTab);
+  const detailPage=document.createElement("section");
+  detailPage.id="detailPage";detailPage.className="page";
+  $("playersPage").before(detailPage);
+  const showDetails=playerPanel(detailPage);
+  detailTab.onclick=()=>{
+    document.querySelectorAll(".tab,.page").forEach(e=>e.classList.remove("active"));
+    detailTab.classList.add("active");detailPage.classList.add("active");showDetails();
+  };
+  document.querySelectorAll(".tab").forEach(t=>{if(t!==detailTab)t.addEventListener("click",()=>{detailTab.classList.remove("active");detailPage.classList.remove("active")})});
+
   const pub=document.createElement("div");
   pub.id="publicFix";pub.style.marginTop="20px";
   $("loginView").after(pub);
+  pub.innerHTML='<div style="display:flex;gap:8px;justify-content:center;margin-bottom:14px"><button class="tab active">FIXTURES</button><button class="tab">PLAYER DETAILS</button></div><div></div><div style="display:none"></div>';
+  const [nav,pubFix,pubPlayers]=pub.children;
+  const showPubPlayers=playerPanel(pubPlayers);
+  [...nav.children].forEach((b,i)=>b.onclick=e=>{
+    e.stopPropagation();
+    [...nav.children].forEach((x,k)=>x.classList.toggle("active",k===i));
+    pubFix.style.display=i?"none":"";pubPlayers.style.display=i?"":"none";showPubPlayers();
+  });
   let shownPub="";
   function showPublic(){
     const hide=!$("appView").classList.contains("hidden");
     pub.style.display=hide?"none":"";
-    if(hide)return;
+    if(hide){if(detailPage.classList.contains("active"))showDetails();return}
+    showPubPlayers();
     const f=db.fix||{},list=[...(f.league||[]),...(f.semi||[]),...(f.final||[])],days={};
     list.forEach(m=>(days[m.label]=days[m.label]||[]).push(m));
     const row=m=>{
@@ -1373,7 +1423,7 @@ window.deselectPlayer=function(){
     };
     const html=table()+'<div class="card" style="padding:16px"><h3>FIXTURES</h3>'+
       (list.length?Object.entries(days).map(([label,ms])=>'<h4 style="margin:16px 0 8px;color:var(--cyan)">'+esc(label)+'</h4><div class="list">'+ms.map(row).join("")+'</div>').join(""):'<span class="muted">Fixture not generated yet.</span>')+'</div>';
-    if(html!==shownPub){shownPub=html;pub.innerHTML=html}
+    if(html!==shownPub){shownPub=html;pubFix.innerHTML=html}
   }
   setInterval(showPublic,1000);
   showPublic();
@@ -1492,6 +1542,55 @@ window.deselectPlayer=function(){
       openTab();
     });
   },200);
+})();
+</script>
+<script>
+// team logo slideshow + SIGN IN chaple login box upore ashbe
+(function(){
+  const css=document.createElement("style");
+  css.textContent="#logoShow{overflow:hidden;margin:0 0 18px}#logoShow .track{display:flex;width:max-content;animation:logoSlide 24s linear infinite}#logoShow .track:hover{animation-play-state:paused}#logoShow .track>div{flex:none;width:130px;margin-right:12px;text-align:center;font-size:11px;font-weight:700;padding:10px 4px;border:1px solid var(--line);border-radius:10px;background:var(--panel)}#logoShow img,#logoShow i{width:72px;height:72px;object-fit:contain;display:grid;place-items:center;margin:0 auto 6px;font-style:normal;font-size:24px;color:var(--cyan)}@keyframes logoSlide{to{transform:translateX(-50%)}}";
+  document.head.appendChild(css);
+  const card=$("loginView"),app=$("appView"),out=$("logoutBtn"),role=$("roleLabel");
+  const show=document.createElement("div");
+  show.id="logoShow";
+  card.after(show);
+  const sign=document.createElement("button");
+  sign.className="btn";sign.id="signInBtn";
+  out.before(sign);
+  let open=false;
+  const update=()=>{
+    const off=app.classList.contains("hidden");
+    if(!off)open=false;
+    card.style.display=off&&open?"":"none";
+    sign.style.display=off?"":"none";
+    sign.textContent=open?"CLOSE":"SIGN IN";
+    out.style.display=role.style.display=off?"none":"";
+  };
+  card.style.marginTop="0";
+  sign.onclick=()=>{open=!open;update();if(open)window.scrollTo(0,0)};
+  new MutationObserver(update).observe(app,{attributes:true,attributeFilter:["class"]});
+  update();
+  let drawn="";
+  const logos=()=>{
+    const src=t=>t.logo||t.name.toLowerCase().replace(/[^a-z0-9]/g,"")+".png";
+    const key=db.teams.map(t=>t.name+src(t)).join();
+    if(key===drawn)return;
+    drawn=key;
+    const track=document.createElement("div");
+    track.className="track";
+    // 4 bar rakha hoy jate faka na thake
+    track.append(...[1,2,3,4].flatMap(()=>db.teams).map(t=>{
+      const box=document.createElement("div"),img=new Image(),name=document.createElement("span");
+      img.src=src(t);img.alt="";
+      img.onerror=()=>{const i=document.createElement("i");i.textContent=t.name.split(" ").map(w=>w[0]).join("").slice(0,3);img.replaceWith(i)};
+      name.textContent=t.name;
+      box.append(img,name);
+      return box;
+    }));
+    show.replaceChildren(track);
+  };
+  logos();
+  setInterval(logos,1000);
 })();
 </script>
 </body></html>
