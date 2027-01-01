@@ -856,9 +856,9 @@ window.deselectPlayer=function(){
     const m=all().find(x=>x.id===id);
     if(full(m))return msg("This match is finished");
     const col=(side,tid)=>{
-      const x=sent(m.id,teamBy(tid));
+      const found=squadFor(m,teamBy(tid)),x=found?.x;
       const used=m.pairs?.length?m.pairs.map(p=>p[side]):(x?.players||[]);
-      return '<div><b>'+tn(tid)+'</b><small style="display:block">'+(x?"✅ Submitted":"⏳ Not submitted")+'</small>'+squad(tid).map((p,i)=>'<label style="display:block;padding:4px 0"><input type="checkbox" data-s="'+side+'" value="'+p.id+'" '+((used.length?used.includes(p.id):i<N)?"checked":"")+'> '+esc(p.name)+'</label>').join("")+'</div>';
+      return '<div><b>'+tn(tid)+'</b><small style="display:block">'+(found?(found.old?"↻ Previous squad":"✅ Submitted"):"⏳ Not submitted")+'</small>'+squad(tid).map((p,i)=>'<label style="display:block;padding:4px 0"><input type="checkbox" data-s="'+side+'" value="'+p.id+'" '+((used.length?used.includes(p.id):i<N)?"checked":"")+'> '+esc(p.name)+'</label>').join("")+'</div>';
     };
     if(m.score&&!confirm("Redraw will erase this match score. Continue?"))return;
     if(squad(m.a).length<N||squad(m.b).length<N)return msg("Both teams need at least "+N+" players");
@@ -878,11 +878,12 @@ window.deselectPlayer=function(){
 
   // SQUAD SUBMIT: owner ekbar submit korbe, admin draw er somoy change korte parbe
   const slug=t=>t.name.toLowerCase().replace(/[^a-z0-9]/g,"");
-  const got={},subs=[];
+  const got={},res={},subs=[],paths=new Set();
   let who="",denied=false;
   const online=()=>window.liveMode&&firebase.auth().currentUser;
   const later=()=>setTimeout(()=>render(),0);
   function listen(path,save){
+    paths.add(path);
     const ref=firebase.database().ref(path);
     subs.push(ref);
     ref.on("value",s=>{save(s.val());denied=false;later()},()=>{denied=true;later()});
@@ -890,19 +891,18 @@ window.deselectPlayer=function(){
   function watch(){
     if(!online()||!session.role)return;
     const now=firebase.auth().currentUser.uid+session.role+session.team;
-    if(now!==who){who=now;subs.splice(0).forEach(r=>r.off());Object.keys(got).forEach(k=>delete got[k]);denied=false}
-    if(session.role==="admin"){
-      if(!subs.length)listen("lineup",v=>{
-        Object.keys(got).forEach(k=>delete got[k]);
-        Object.entries(v||{}).forEach(([mid,teams])=>Object.entries(teams).forEach(([t,x])=>got[mid+"/"+t]=x));
-      });
-      return;
-    }
+    if(now!==who){who=now;subs.splice(0).forEach(r=>r.off());paths.clear();[got,res].forEach(o=>Object.keys(o).forEach(k=>delete o[k]));denied=false}
+    const all2=(path,store)=>{if(!paths.has(path))listen(path,v=>{
+      Object.keys(store).forEach(k=>delete store[k]);
+      Object.entries(v||{}).forEach(([mid,teams])=>Object.entries(teams).forEach(([t,x])=>store[mid+"/"+t]=x));
+    })};
+    if(session.role==="admin"){all2("lineup",got);all2("result",res);return}
     const mine=teamBy(session.team);
     if(!mine)return;
     all().filter(m=>m.a===mine.id||m.b===mine.id).forEach(m=>{
       const key=m.id+"/"+slug(mine);
-      if(!subs.some(r=>r.toString().endsWith(encodeURI(key))))listen("lineup/"+key,v=>got[key]=v);
+      if(!paths.has("lineup/"+key))listen("lineup/"+key,v=>got[key]=v);
+      if(!paths.has("result/"+key))listen("result/"+key,v=>res[key]=v);
     });
   }
   // undefined = ekhono load hoyni, null = submit kora hoyni
@@ -911,6 +911,60 @@ window.deselectPlayer=function(){
     return window.liveMode?got[key]:((db.lineup||{})[key]||null);
   };
   const names=x=>(x.players||[]).map(id=>pn(id)).join(", ");
+  // notun squad na dile ager match er squad-i thakbe
+  function squadFor(m,t){
+    const own=sent(m.id,t);
+    if(own)return {x:own,old:false};
+    const list=all();
+    for(let i=list.findIndex(x=>x.id===m.id)-1;i>=0;i--){
+      if(list[i].a!==t.id&&list[i].b!==t.id)continue;
+      const x=sent(list[i].id,t);
+      if(x)return {x,old:true};
+    }
+    return null;
+  }
+  // SCORE SUBMIT: owner pathay, admin save korle table e jay
+  const scores=(m,t)=>(window.liveMode?res[m.id+"/"+slug(t)]:(db.result||{})[m.id+"/"+slug(t)])||{};
+  const claims=(m,i)=>[m.a,m.b].map(teamBy).filter(Boolean).map(t=>({t,v:scores(m,t)[m.pairs[i].join("-")]})).filter(c=>c.v);
+  const clash=c=>c.length>1&&(c[0].v.a!==c[1].v.a||c[0].v.b!==c[1].v.b);
+  const pending=(m,t)=>(m.pairs||[]).filter((p,i)=>!m.score?.[i]&&!scores(m,t)[p.join("-")]);
+  function scoreBox(m){
+    if(!m.pairs?.length)return "";
+    const admin=session.role==="admin",mine=teamBy(session.team);
+    if(!admin&&(!mine||(m.a!==mine.id&&m.b!==mine.id)))return "";
+    const lines=m.pairs.map((p,i)=>m.score?.[i]?"":claims(m,i).filter(c=>admin||c.t.id===mine.id).map(c=>'<small>📩 '+esc(c.t.name)+': '+pn(p[0])+' '+esc(c.v.a)+' - '+esc(c.v.b)+' '+pn(p[1])+(admin?"":" (waiting for admin)")+'</small>').join("")+(admin&&clash(claims(m,i))?'<small style="color:var(--red)">⚠️ Teams sent different scores</small>':"")).join("");
+    const button=!admin&&!denied&&pending(m,mine).length?'<button class="btn green" style="margin:6px 0" onclick="submitScore(\''+m.id+'\')">SUBMIT SCORE</button>':"";
+    return '<div style="margin:6px 0">'+lines+button+'</div>';
+  }
+  window.submitScore=function(id){
+    const m=all().find(x=>x.id===id),t=teamBy(session.team);
+    if(session.role!=="owner"||!m||!t||(m.a!==t.id&&m.b!==t.id))return;
+    const list=pending(m,t);
+    const input=(i,k)=>'<input type="number" min="0" max="99" id="sc'+k+i+'" style="width:52px;padding:6px;text-align:center;background:#0b0819;color:var(--txt);border:1px solid var(--line)">';
+    box.innerHTML='<div class="card" style="width:100%;max-width:560px;max-height:90vh;overflow:auto;padding:20px"><h3>SUBMIT SCORE</h3><small>Fill only the duels already played. You cannot change a score after submitting.</small>'+
+      list.map((p,i)=>'<div style="display:grid;grid-template-columns:1fr auto auto 1fr;gap:6px;align-items:center;margin-top:8px"><span style="text-align:right">'+pn(p[0])+'</span>'+input(i,"a")+input(i,"b")+'<span>'+pn(p[1])+'</span></div>').join("")+
+      '<div style="margin-top:14px"><button class="btn green" id="scGo">SUBMIT</button> <button class="btn secondary" id="dNo">CANCEL</button></div></div>';
+    box.style.display="flex";
+    $("dNo").onclick=()=>box.style.display="none";
+    $("scGo").onclick=async()=>{
+      const out=[];
+      for(let i=0;i<list.length;i++){
+        const a=$("sca"+i).value,b=$("scb"+i).value;
+        if(a===""&&b==="")continue;
+        if(a===""||b===""||![Number(a),Number(b)].every(n=>Number.isInteger(n)&&n>=0&&n<=99))return alert("Fill both scores with 0 to 99");
+        out.push([list[i].join("-"),{a:Number(a),b:Number(b)}]);
+      }
+      if(!out.length)return alert("Enter at least one score");
+      if(!confirm("Submit "+out.length+" score(s)? You cannot change them later."))return;
+      const key=id+"/"+slug(t);
+      $("scGo").disabled=true;
+      try{
+        if(window.liveMode)for(const [duel,v] of out)await firebase.database().ref("result/"+key+"/"+duel).set(v);
+        else{db.result=Object.assign({},db.result);db.result[key]=Object.assign({},db.result[key],Object.fromEntries(out));persist()}
+      }catch(e){$("scGo").disabled=false;return alert("Could not submit: "+(e.code||e.message))}
+      box.style.display="none";render();msg("Score sent to admin");
+    };
+  };
   function subBox(m){
     const admin=session.role==="admin";
     const ids=admin?[m.a,m.b]:[m.a,m.b].filter(id=>id===session.team);
@@ -920,9 +974,11 @@ window.deselectPlayer=function(){
       const x=sent(m.id,t);
       if(x)return '<div style="margin:6px 0;color:var(--lime)">✅ '+esc(t.name)+' squad submitted 🔒<small>'+names(x)+'</small></div>';
       if(m.pairs?.length)return "";
-      if(admin)return '<div style="margin:6px 0;color:var(--muted)">⏳ '+esc(t.name)+': squad not submitted yet</div>';
+      const prev=squadFor(m,t);
+      const kept=prev?'<div style="margin:6px 0;color:var(--cyan)">↻ '+esc(t.name)+': previous squad will be used<small>'+names(prev.x)+'</small></div>':"";
+      if(admin)return kept||'<div style="margin:6px 0;color:var(--muted)">⏳ '+esc(t.name)+': squad not submitted yet</div>';
       if(denied)return '<div style="margin:6px 0;color:var(--red)">Squad submit is blocked. Admin must update the Firebase rules.</div>';
-      return x===null?'<button class="btn green" style="margin:6px 0" onclick="submitSquad(\''+m.id+'\')">SUBMIT SQUAD</button>':"";
+      return x===null?kept+'<button class="btn green" style="margin:6px 0" onclick="submitSquad(\''+m.id+'\')">'+(prev?"SUBMIT NEW SQUAD":"SUBMIT SQUAD")+'</button>':"";
     }).join("");
   }
   window.submitSquad=function(id){
@@ -954,6 +1010,7 @@ window.deselectPlayer=function(){
   const card=m=>'<div class="item" style="display:block"><small>'+esc(m.label)+'</small><div style="font-size:18px;font-weight:700;margin:6px 0">'+tn(m.a)+' <small style="color:var(--cyan)">(HOME)</small> <span style="color:var(--red)">VS</span> '+tn(m.b)+' <small style="color:var(--muted)">(AWAY)</small></div>'+
     schedule(m)+
     subBox(m)+
+    scoreBox(m)+
     (full(m)?'<div style="display:inline-block;background:var(--lime);color:#07060f;font-weight:700;border-radius:4px;padding:3px 10px;margin-bottom:8px">✅ FINISHED • '+(winner([m])?tn(winner([m]))+" WON":"DRAW")+'</div>':"")+
     (m.pairs||[]).map((p,i)=>'<div style="display:grid;grid-template-columns:1fr auto 1fr;gap:8px;padding:3px 0;border-top:1px solid var(--line)"><span style="text-align:right">'+pn(p[0])+'</span><b style="color:var(--gold)">'+(m.score?.[i]?m.score[i][0]+" - "+m.score[i][1]:i+1)+'</b><span>'+pn(p[1])+'</span></div>').join("")+
     (session.role==="admin"&&!full(m)?'<button class="btn" style="margin-top:8px" onclick="drawMatch(\''+m.id+'\')">'+(m.pairs?.length?"REDRAW":"DRAW PLAYERS")+'</button>'+(m.pairs?.length?' <button class="btn green" style="margin-top:8px" onclick="scoreMatch(\''+m.id+'\')">ENTER SCORE</button>':""):"")+
@@ -967,8 +1024,9 @@ window.deselectPlayer=function(){
   window.scoreMatch=function(id){
     if(!adminOnly())return;
     const m=all().find(x=>x.id===id);
-    const input=(i,s)=>'<input type="number" min="0" data-i="'+i+'" data-s="'+s+'" value="'+(m.score?.[i]?m.score[i][s]:"")+'" style="width:52px;padding:6px;text-align:center;background:#0b0819;color:var(--txt);border:1px solid var(--line)">';
-    box.innerHTML='<div class="card" style="width:100%;max-width:560px;max-height:90vh;overflow:auto;padding:20px"><h3>'+tn(m.a)+' VS '+tn(m.b)+'</h3><small>Leave a duel empty if it has not been played</small>'+
+    const suggest=(i,s)=>{const c=claims(m,i);return !c.length||clash(c)?"":c[0].v[s?"b":"a"]};
+    const input=(i,s)=>'<input type="number" min="0" data-i="'+i+'" data-s="'+s+'" value="'+esc(m.score?.[i]?m.score[i][s]:suggest(i,s))+'" style="width:52px;padding:6px;text-align:center;background:#0b0819;color:var(--txt);border:1px solid var(--line)">';
+    box.innerHTML='<div class="card" style="width:100%;max-width:560px;max-height:90vh;overflow:auto;padding:20px"><h3>'+tn(m.a)+' VS '+tn(m.b)+'</h3><small>Leave a duel empty if it has not been played. Scores sent by captains are filled in: check them, then SAVE.</small>'+
       m.pairs.map((p,i)=>'<div style="display:grid;grid-template-columns:1fr auto auto 1fr;gap:6px;align-items:center;margin-top:8px"><span style="text-align:right">'+pn(p[0])+'</span>'+input(i,0)+input(i,1)+'<span>'+pn(p[1])+'</span></div>').join("")+
       '<div style="margin-top:14px"><button class="btn" id="sGo">SAVE SCORE</button> <button class="btn secondary" id="sNo">CANCEL</button></div></div>';
     box.style.display="flex";
