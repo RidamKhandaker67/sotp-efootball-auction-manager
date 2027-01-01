@@ -881,19 +881,20 @@ window.deselectPlayer=function(){
   // SQUAD SUBMIT: owner ekbar submit korbe, admin draw er somoy change korte parbe
   const slug=t=>t.name.toLowerCase().replace(/[^a-z0-9]/g,"");
   const got={},res={},chg={},subs=[],paths=new Set();
-  let who="",denied=false;
+  let who="";
+  const bad=new Set();
   const online=()=>window.liveMode&&firebase.auth().currentUser;
   const later=()=>setTimeout(()=>render(),0);
   function listen(path,save){
     paths.add(path);
     const ref=firebase.database().ref(path);
     subs.push(ref);
-    ref.on("value",s=>{save(s.val());denied=false;later()},()=>{denied=true;later()});
+    ref.on("value",s=>{save(s.val());bad.delete(path);later()},()=>{bad.add(path);later()});
   }
   function watch(){
     if(!online()||!session.role)return;
     const now=firebase.auth().currentUser.uid+session.role+session.team;
-    if(now!==who){who=now;subs.splice(0).forEach(r=>r.off());paths.clear();[got,res,chg].forEach(o=>Object.keys(o).forEach(k=>delete o[k]));denied=false}
+    if(now!==who){who=now;subs.splice(0).forEach(r=>r.off());paths.clear();[got,res,chg].forEach(o=>Object.keys(o).forEach(k=>delete o[k]));bad.clear()}
     const all2=(path,store)=>{if(!paths.has(path))listen(path,v=>{
       Object.keys(store).forEach(k=>delete store[k]);
       Object.entries(v||{}).forEach(([mid,teams])=>Object.entries(teams).forEach(([t,x])=>store[mid+"/"+t]=x));
@@ -998,8 +999,9 @@ window.deselectPlayer=function(){
       const diff=claims(m,i).filter(c=>!g||c.v.a!==g[0]||c.v.b!==g[1]);
       return admin?diff.map(c=>'<small style="color:var(--red)">⚠️ '+esc(c.t.name)+' sent: '+pn(p[0])+' '+esc(c.v.a)+' - '+esc(c.v.b)+' '+pn(p[1])+'</small>').join(""):"";
     }).join("");
-    const button=!admin&&!denied&&pending(m,mine).length?'<button class="btn green" style="margin:6px 0" onclick="submitScore(\''+m.id+'\')">SUBMIT SCORE</button>':"";
-    return '<div style="margin:6px 0">'+lines+button+'</div>';
+    const button=!admin&&pending(m,mine).length?'<button class="btn green" style="margin:6px 0" onclick="submitScore(\''+m.id+'\')">SUBMIT SCORE</button>':"";
+    const warn=bad.size?'<small style="color:var(--red)">Firebase rules are not updated. Admin must publish the new rules.</small>':"";
+    return '<div style="margin:6px 0">'+lines+button+warn+'</div>';
   }
   window.submitScore=function(id){
     const m=all().find(x=>x.id===id),t=teamBy(session.team);
@@ -1046,7 +1048,7 @@ window.deselectPlayer=function(){
       const prev=squadFor(m,t);
       const kept=prev?'<div style="margin:6px 0;color:var(--cyan)">↻ '+esc(t.name)+': previous squad will be used<small>'+names(prev.x)+'</small></div>':"";
       if(admin)return kept||'<div style="margin:6px 0;color:var(--muted)">⏳ '+esc(t.name)+': squad not submitted yet</div>';
-      if(denied)return '<div style="margin:6px 0;color:var(--red)">Squad submit is blocked. Admin must update the Firebase rules.</div>';
+      if([...bad].some(x=>x.startsWith("lineup")))return '<div style="margin:6px 0;color:var(--red)">Squad submit is blocked. Admin must update the Firebase rules.</div>';
       return x===null?kept+'<button class="btn green" style="margin:6px 0" onclick="submitSquad(\''+m.id+'\')">'+(prev?"SUBMIT NEW SQUAD":"SUBMIT SQUAD")+'</button>':"";
     }).join("");
   }
@@ -1239,7 +1241,7 @@ window.deselectPlayer=function(){
         '<b class="lu-vs">'+(g?g[0]+"-"+g[1]:"VS")+'</b>'+face(b?.photo,b?.name,b?.pos,keySide[i]===1?"🔑":"")+'<span>'+esc(b?.name||"—")+'</span></div>';
     };
     const played=(m.score||[]).filter(Boolean).length;
-    view.innerHTML='<div class="lu"><button class="btn secondary" onclick="closeLineup()">← BACK</button> <button class="btn" onclick="matchCard(\''+m.id+'\')">COPY LINEUP TEXT</button>'+((session.role==="admin"||(session.role==="owner"&&(m.a===session.team||m.b===session.team)))&&!full(m)?' <button class="btn green" onclick="subSwap(\''+m.id+'\')">SUB / SWAP</button>':"")+
+    view.innerHTML='<div class="lu"><button class="btn secondary" onclick="closeLineup()">← BACK</button> <button class="btn" onclick="matchCard(\''+m.id+'\')">COPY LINEUP TEXT</button>'+(session.role==="owner"&&(m.a===session.team||m.b===session.team)&&pending(m,teamBy(session.team)).length?' <button class="btn green" onclick="submitScore(\''+m.id+'\')">SUBMIT SCORE</button>':"")+((session.role==="admin"||(session.role==="owner"&&(m.a===session.team||m.b===session.team)))&&!full(m)?' <button class="btn green" onclick="subSwap(\''+m.id+'\')">SUB / SWAP</button>':"")+
       '<div class="lu-top"><div>'+logo(A)+'<small>'+tn(m.a)+'</small><small style="color:var(--cyan)">HOME</small></div><div><small>'+esc(m.date||m.label)+'</small><b class="lu-score">'+wins(m,0)+' - '+wins(m,1)+'</b><small>'+(full(m)?"✅ FINISHED":played+' of '+m.pairs.length+' played')+'</small></div><div>'+logo(B)+'<small>'+tn(m.b)+'</small><small>AWAY</small></div></div>'+
       '<h4>Captain 💎</h4><div class="lu-row"><span class="r">'+esc(A?.owner||"—")+'</span>'+face(captain(A),A?.owner,"","C")+'<b class="lu-vs">|</b>'+face(captain(B),B?.owner,"","C")+'<span>'+esc(B?.owner||"—")+'</span></div>'+
       [["Star ⭐",[0,1]],["Mid Night 🌙",[2,3,4]],["Non Star",[5,6]]].map(([n,idx])=>'<h4>'+n+'</h4>'+idx.map(row).join("")).join("")+'</div>';
