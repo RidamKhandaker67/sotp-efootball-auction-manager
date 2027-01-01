@@ -949,7 +949,9 @@ window.deselectPlayer=function(){
       for(const {t,v} of c){
         const k=side(m,t);
         if(!v.sub||m.pairs[i][k]===v.sub)continue;
-        if(!t.players.includes(v.sub)||m.pairs.some(x=>x.includes(v.sub)))return;
+        const j=m.pairs.findIndex(x=>x[k]===v.sub);
+        if(!t.players.includes(v.sub)||(j>=0&&m.score?.[j]))return;
+        if(j>=0)m.pairs[j][k]=m.pairs[i][k];
         m.pairs[i][k]=v.sub;changed=true;
       }
       m.score=m.pairs.map((x,k)=>m.score?.[k]||null);
@@ -1007,8 +1009,12 @@ window.deselectPlayer=function(){
     const m=all().find(x=>x.id===id),t=teamBy(session.team);
     if(session.role!=="owner"||!m||!t||(m.a!==t.id&&m.b!==t.id))return;
     const list=pending(m,t),mine=side(m,t);
-    const bench=squad(t.id).filter(q=>!m.pairs.some(x=>x.includes(q.id)));
-    const player=(p,i,k)=>k!==mine?pn(p[k]):'<select id="scp'+i+'" style="width:100%;min-width:0;padding:6px;background:#0b0819;color:var(--txt);border:1px solid var(--line)"><option value="">'+pn(p[k])+'</option>'+bench.map(q=>'<option value="'+q.id+'">SUB: '+esc(q.name)+'</option>').join("")+'</select>';
+    // team er shob player; onno duel er player nile jayga odol-bodol hoy
+    const others=p=>squad(t.id).filter(q=>q.id!==p[mine]).map(q=>{
+      const j=m.pairs.findIndex(x=>x[mine]===q.id),done=j>=0&&!!m.score?.[j];
+      return '<option value="'+q.id+'"'+(done?" disabled":"")+'>'+esc(q.name)+(j>=0?" (duel "+(j+1)+(done?", played":"")+")":"")+'</option>';
+    }).join("");
+    const player=(p,i,k)=>k!==mine?pn(p[k]):'<select id="scp'+i+'" style="width:100%;min-width:0;padding:6px;background:#0b0819;color:var(--txt);border:1px solid var(--line)"><option value="">'+pn(p[k])+'</option>'+others(p)+'</select>';
     const input=(i,k)=>'<input type="number" min="0" max="99" id="sc'+k+i+'" style="width:52px;padding:6px;text-align:center;background:#0b0819;color:var(--txt);border:1px solid var(--line)">';
     box.innerHTML='<div class="card" style="width:100%;max-width:560px;max-height:90vh;overflow:auto;padding:20px"><h3>SUBMIT SCORE</h3><small>Fill only the duels already played. If another player played for your team, choose him from the list. You cannot change it after submitting.</small>'+
       list.map((p,i)=>'<div style="display:grid;grid-template-columns:1fr auto auto 1fr;gap:6px;align-items:center;margin-top:8px"><span style="text-align:right;min-width:0">'+player(p,i,0)+'</span>'+input(i,"a")+input(i,"b")+'<span style="min-width:0">'+player(p,i,1)+'</span></div>').join("")+
@@ -1016,14 +1022,23 @@ window.deselectPlayer=function(){
     box.style.display="flex";
     $("dNo").onclick=()=>box.style.display="none";
     $("scGo").onclick=async()=>{
-      const out=[],used=new Set();
+      const out=[],used=new Set(),line=m.pairs.map(p=>p[mine]);
       for(let i=0;i<list.length;i++){
         const a=$("sca"+i).value,b=$("scb"+i).value;
         if(a===""&&b==="")continue;
         if(a===""||b===""||![Number(a),Number(b)].every(n=>Number.isInteger(n)&&n>=0&&n<=99))return alert("Fill both scores with 0 to 99");
-        const v={a:Number(a),b:Number(b)},sub=Number($("scp"+i).value);
-        if(sub){if(used.has(sub))return alert("The same substitute cannot play two duels");used.add(sub);v.sub=sub}
-        out.push([list[i].join("-"),v]);
+        const v={a:Number(a),b:Number(b)},pos=m.pairs.indexOf(list[i]),chosen=Number($("scp"+i).value)||list[i][mine];
+        if(used.has(chosen))return alert("One player cannot play two duels");
+        used.add(chosen);
+        const pair=m.pairs[pos].slice(),old=line[pos];
+        pair[mine]=old;
+        if(chosen!==old){
+          v.sub=chosen;
+          const j=line.indexOf(chosen);
+          if(j>=0)line[j]=old;
+          line[pos]=chosen;
+        }
+        out.push([pair.join("-"),v]);
       }
       if(!out.length)return alert("Enter at least one score");
       if(!confirm("Submit "+out.length+" score(s)? You cannot change them later."))return;
