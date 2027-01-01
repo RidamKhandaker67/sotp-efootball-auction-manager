@@ -1111,12 +1111,27 @@ window.deselectPlayer=function(){
     if(!adminOnly())return;
     const m=all().find(x=>x.id===id);
     const suggest=(i,s)=>{const c=claims(m,i);return !c.length||clash(c)?"":c[0].v[s?"b":"a"]};
+    const pick=(p,i,k)=>{
+      const list=squad(k?m.b:m.a);
+      if(!list.some(q=>q.id===p[k]))list.push({id:p[k],name:db.players.find(q=>q.id===p[k])?.name||"—"});
+      return '<select data-d="'+i+'" data-k="'+k+'" style="width:100%;min-width:0;padding:6px;background:#0b0819;color:var(--txt);border:1px solid var(--line)">'+list.map(q=>'<option value="'+q.id+'"'+(q.id===p[k]?" selected":"")+'>'+esc(q.name)+'</option>').join("")+'</select>';
+    };
     const input=(i,s)=>'<input type="number" min="0" data-i="'+i+'" data-s="'+s+'" value="'+esc(m.score?.[i]?m.score[i][s]:suggest(i,s))+'" style="width:52px;padding:6px;text-align:center;background:#0b0819;color:var(--txt);border:1px solid var(--line)">';
-    box.innerHTML='<div class="card" style="width:100%;max-width:560px;max-height:90vh;overflow:auto;padding:20px"><h3>'+tn(m.a)+' VS '+tn(m.b)+'</h3><small>Leave a duel empty if it has not been played. Scores sent by captains are filled in: check them, then SAVE.</small>'+
-      m.pairs.map((p,i)=>'<div style="display:grid;grid-template-columns:1fr auto auto 1fr;gap:6px;align-items:center;margin-top:8px"><span style="text-align:right">'+pn(p[0])+'</span>'+input(i,0)+input(i,1)+'<span>'+pn(p[1])+'</span></div>').join("")+
+    box.innerHTML='<div class="card" style="width:100%;max-width:560px;max-height:90vh;overflow:auto;padding:20px"><h3>'+tn(m.a)+' VS '+tn(m.b)+'</h3><small>Leave a duel empty if it has not been played. Scores sent by captains are filled in: check them, then SAVE. Tap a name to change the player; picking one from another duel swaps them.</small>'+
+      m.pairs.map((p,i)=>'<div style="display:grid;grid-template-columns:1fr auto auto 1fr;gap:6px;align-items:center;margin-top:8px"><span style="text-align:right;min-width:0">'+pick(p,i,0)+'</span>'+input(i,0)+input(i,1)+'<span style="min-width:0">'+pick(p,i,1)+'</span></div>').join("")+
       '<div style="margin-top:14px"><button class="btn" id="sGo">SAVE SCORE</button> <button class="btn secondary" id="sNo">CANCEL</button></div></div>';
     box.style.display="flex";
     $("sNo").onclick=()=>box.style.display="none";
+    // onno duel er player nile duijon er jayga odol-bodol
+    const picks=[...box.querySelectorAll("select[data-d]")];
+    picks.forEach(el=>{
+      el.dataset.old=el.value;
+      el.onchange=()=>{
+        const twin=picks.find(x=>x!==el&&x.dataset.k===el.dataset.k&&x.value===el.value);
+        if(twin)twin.value=twin.dataset.old=el.dataset.old;
+        el.dataset.old=el.value;
+      };
+    });
     $("sGo").onclick=()=>{
       const score=m.pairs.map(()=>null);
       for(const el of box.querySelectorAll("input[data-i]")){
@@ -1128,6 +1143,7 @@ window.deselectPlayer=function(){
       }
       const live=all().find(x=>x.id===id);
       live.pairs.forEach((p,i)=>{if(!score[i]&&live.score?.[i])dropClaims(live,i)});
+      picks.forEach(el=>live.pairs[el.dataset.d][el.dataset.k]=Number(el.value));
       live.score=score;auto();
       box.style.display="none";persist();msg("Score saved");
     };
