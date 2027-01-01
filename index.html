@@ -1530,6 +1530,7 @@ window.deselectPlayer=function(){
     const stop=auth.onAuthStateChanged(async user=>{
       setTimeout(()=>stop(),0);
       if(!user||!saved||session.role)return;
+      if(saved.ref){if(user.email!=="referee@sotp.app")return;await firebase.database().ref("state").once("value");$("loginRole").value="referee";const si=auth.signInWithEmailAndPassword;auth.signInWithEmailAndPassword=async()=>user;try{await login()}finally{auth.signInWithEmailAndPassword=si}openTab();return}
       await firebase.database().ref("state").once("value");
       const team=saved.role==="owner"&&teamBy(saved.team);
       const name=team?team.name.toLowerCase().replace(/[^a-z0-9]/g,""):saved.role;
@@ -1628,7 +1629,7 @@ window.deselectPlayer=function(){
   page.firstElementChild.prepend(warn);
   const blocked = "Firebase is blocking ID and device. Publish the new firebase-rules.txt in Realtime Database > Rules, then log in as admin.";
   const info = id => (online || db.info || {})["p" + id] || {uid: "", device: ""};
-  const admin = () => session.role === "admin";
+  const admin = () => session.role === "admin" && !session.ref;
   const allowed = p => admin() || !!window.sotpCan?.("ids") || (session.role === "owner" && p.team === session.team && !window.sotpLocked);
 
   async function store(p, uid, device){
@@ -1721,65 +1722,52 @@ window.deselectPlayer=function(){
 (function(){
   let perms = {}, locked = false, sent = "";
   const slug = n => n.toLowerCase().replace(/[^a-z0-9]/g,"");
-  const ref = () => session.role === "referee";
-  window.sotpCan = k => ref() && perms[k] === true;
-
+  window.sotpCan = k => !!session.ref && perms[k] === true;
   $("loginRole").add(new Option("Referee", "referee"));
-
+  // [key, label, what stays hidden from the referee without this access]
+  const list = [
+    ["auction","Auction (select, bid, sold, unsold, wheel)","#adminAuctionActions,#bidPanel,#spinBtn,#useBtn,#availableList button,#timerBox button"],
+    ["players","Players (add, edit, delete)","#playersPage .adminOnly,#playersTable button"],
+    ["teams","Teams (create, edit, delete)","#teamsPage .adminOnly,[onclick^=editTeam],[onclick^=deleteTeam]"],
+    ["score","Fixtures, draw and score","[onclick^=matchSettings],[onclick^=make],[onclick^=addSecond],[onclick^=drawMatch],[onclick^=scoreMatch],[onclick^=subSwap]"],
+    ["history","Clear auction history","[onclick^=clearHistory]"],
+    ["settings","Admin settings and backup",".tab[data-page=settingsPage],#settingsPage,#adminTools"],
+    ["ids","Edit player UID and device",""],
+    ["lock","Lock / unlock UID and device",""]
+  ];
   const setting = document.createElement("div");
   setting.className = "card adminOnly hidden";
-  const list = [["ids","Edit player User ID and device"],["lock","Lock / unlock ID and device"],["score","Match draw and score"],["auction","Auction control (select, sold, unsold)"]];
+  setting.id = "refAccess";
   setting.innerHTML = '<div class="head"><h3>REFEREE ACCESS</h3></div><div class="field"><label>REFEREE NAME</label><input id="refName"></div>' +
     list.map(([k,t]) => `<label style="display:block;padding:7px 0"><input type="checkbox" data-k="${k}"> ${t}</label>`).join("") +
     '<button class="btn">SAVE ACCESS</button>';
   document.querySelector("#settingsPage .layout").appendChild(setting);
-
-  const lockBtn = document.createElement("button");
-  const note = document.createElement("p");
+  const lockBtn = document.createElement("button"), note = document.createElement("p"), style = document.createElement("style");
   lockBtn.style.marginBottom = "10px";
   document.querySelector("#idPage .card").prepend(note, lockBtn);
-
-  const panel = document.createElement("div");
-  panel.className = "card";
-  $("auctionPage").before(panel);
+  document.head.appendChild(style);
 
   function show(){
     lockBtn.className = "btn " + (locked ? "green" : "red");
     lockBtn.textContent = locked ? "🔓 UNLOCK ID & DEVICE" : "🔒 LOCK ID & DEVICE";
-    lockBtn.style.display = session.role === "admin" || sotpCan("lock") ? "" : "none";
+    lockBtn.style.display = (session.role === "admin" && !session.ref) || sotpCan("lock") ? "" : "none";
     note.textContent = locked ? "🔒 Locked: team owners cannot edit." : "Unlocked: team owners can update any time.";
-    panel.style.display = ref() ? "" : "none";
-    if(!ref()) return;
-    const allowed = list.filter(([k]) => perms[k]).map(x => x[1]);
-    panel.textContent = "Referee: " + (perms.name || "—") + " • Access: " + (allowed.join(", ") || "view only");
-    $("roleLabel").textContent = "REFEREE";
-    $("adminAuctionActions").classList.toggle("hidden", !perms.auction);
+    const hide = session.ref ? ["#refAccess", ...list.filter(([k,,s]) => s && !perms[k]).map(x => x[2])].join(",") : "";
+    const css = hide ? hide + "{display:none!important}" : "";
+    if(style.textContent !== css) style.textContent = css;
+    if(session.ref) $("roleLabel").textContent = "REFEREE" + (perms.name ? " • " + perms.name : "");
   }
 
-  function addMatches(){
-    const page = $("fixPage");
-    page?.querySelector("#refMatches")?.remove();
-    if(!page || !sotpCan("score")) return;
-    const f = db.fix || {};
-    const rows = [...(f.league||[]), ...(f.semi||[]), ...(f.final||[])].map(m =>
-      `<div class="item"><span>${esc(m.label)}: ${esc(teamBy(m.a)?.name)} vs ${esc(teamBy(m.b)?.name)}</span><button class="btn" onclick="${m.pairs?.length ? "scoreMatch" : "drawMatch"}('${m.id}')">${m.pairs?.length ? "SCORE" : "DRAW"}</button></div>`).join("");
-    page.insertAdjacentHTML("afterbegin", `<div class="card" id="refMatches"><div class="head"><h3>REFEREE: MATCHES</h3></div><div class="list">${rows || "No fixtures yet."}</div></div>`);
-  }
-
-  // ID and device inside PLAYER DETAILS cards
   function details(info){
     document.querySelectorAll("#detailPage .item strong, #publicFix .item strong").forEach(el => {
-      const p = db.players.find(x => x.name === el.textContent);
-      if(!p || !el.parentNode.textContent.includes("COBEG Rank")) return;
-      let line = el.parentNode.querySelector(".pid");
-      if(!line){ line = document.createElement("small"); line.className = "pid"; line.style.whiteSpace = "pre-line"; el.parentNode.appendChild(line); }
+      const p = db.players.find(x => x.name === el.textContent), line = el.parentNode.querySelector(".pid");
+      if(!p || !line) return;
       const v = info["p" + p.id] || {};
       const text = "UID: " + (v.uid || "—") + "\nDevice: " + (v.device || "—");
       if(line.textContent !== text) line.textContent = text;
     });
   }
 
-  // live.js loads late, so hook in only after it is ready
   const wait = setInterval(() => {
     if(!window.liveMode || !window.firebase || !firebase.apps.length) return;
     clearInterval(wait);
@@ -1793,54 +1781,41 @@ window.deselectPlayer=function(){
       setting.querySelectorAll("[data-k]").forEach(c => c.checked = !!perms[c.dataset.k]);
       if(session.role) render();
     });
-
-    // run an admin action for a referee, then redraw as referee
-    const act = (fn, a) => {
-      session.role = "admin";
-      try { return fn(...a); }
-      finally { session.role = "referee"; render(); }
-    };
-    const guard = (name, k) => {
-      const old = window[name];
-      window[name] = (...a) => sotpCan(k) ? act(old, a) : old(...a);
-    };
-    ["selectPlayer","sellPlayer","markUnsold","deselectPlayer","adjustBid"].forEach(n => guard(n, "auction"));
-    ["scoreMatch","drawMatch"].forEach(n => guard(n, "score"));
-    const save = persist;
-    persist = () => sotpCan("score") || sotpCan("auction") ? act(save, []) : save();
-
     const draw = render;
-    render = function(){ draw(); if(session.role){ show(); addMatches(); } };
-
+    render = function(){ draw(); if(session.role) show(); };
+    const out = logout;
+    logout = function(){ out(); style.textContent = ""; };
     const enter = login;
     login = async function(){
       if($("loginRole").value !== "referee") return enter();
-      try { await firebase.auth().signInWithEmailAndPassword("referee@sotp.app", $("loginPin").value); }
-      catch(e) { return msg("Incorrect password"); }
-      session = {role: "referee", team: null};
+      try {
+        await firebase.auth().signInWithEmailAndPassword("referee@sotp.app", $("loginPin").value);
+        const online = (await data.ref("state").once("value")).val();
+        if(online) db = JSON.parse(online);
+      } catch(e) { return msg("Incorrect password"); }
+      // same screen as admin; sections without access are hidden
+      session = {role: "admin", team: null, ref: true};
       $("loginView").classList.add("hidden");
-      $("appView").classList.remove("hidden");
-      $("adminTools").classList.add("hidden");
-      document.querySelectorAll(".adminOnly").forEach(e => e.classList.add("hidden"));
-      $("bidPanel").classList.add("hidden");
+      document.querySelectorAll(".adminOnly").forEach(e => e.classList.remove("hidden"));
+      ["adminTools","adminAuctionActions","bidPanel"].forEach(id => $(id).classList.remove("hidden"));
+      document.querySelector(".tab[data-page=settingsPage]").classList.remove("hidden");
       $("loginPin").value = "";
       render();
+      $("appView").classList.remove("hidden");
     };
-
     lockBtn.onclick = () => data.ref("lock").set(!locked).catch(() => msg("Publish the new Firebase rules"));
     setting.querySelector("button").onclick = () => {
-      if(session.role !== "admin") return;
+      if(session.role !== "admin" || session.ref) return;
       const value = {name: $("refName").value.trim().slice(0, 60)};
       setting.querySelectorAll("[data-k]").forEach(c => value[c.dataset.k] = c.checked);
+      value.run = ["auction","players","teams","score","history","settings"].some(k => value[k]);
       db.ms = Object.assign({}, db.ms, {ref: value.name});
       persist();
       data.ref("perms").set(value).then(() => msg("Referee access saved")).catch(() => msg("Publish the new Firebase rules"));
     };
-
     setInterval(() => {
       details(info);
-      if(session.role !== "admin") return;
-      // which team may edit which player, used by the database rules
+      if(session.role !== "admin" || (session.ref && !perms.run)) return;
       const owners = {};
       db.players.forEach(p => { const t = teamBy(p.team); if(t) owners["p" + p.id] = slug(t.name); });
       const key = JSON.stringify(owners);
