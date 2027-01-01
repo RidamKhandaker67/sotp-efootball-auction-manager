@@ -790,6 +790,17 @@ window.deselectPlayer=function(){
   const match=(a,b,label)=>({id:label+"-"+a+"-"+b+"-"+Math.random().toString(36).slice(2,6),label,a,b,pairs:[]});
   const squad=id=>(teamBy(id)?.players||[]).map(n=>db.players.find(p=>p.id===n)).filter(Boolean);
 
+  // 2nd leg: same match, home-away ulta
+  const secondLeg=first=>{
+    const days=Math.max(...first.map(m=>Number(m.label.replace("Matchday ",""))));
+    return first.map(m=>match(m.b,m.a,"Matchday "+(Number(m.label.replace("Matchday ",""))+days)));
+  };
+  window.addSecondLeg=function(){
+    if(!adminOnly()||fx().league.length!==15)return;
+    const f=fx();
+    f.league=f.league.concat(secondLeg(f.league));f.semi=[];f.final=[];
+    persist();msg("Second leg added");
+  };
   window.makeLeague=function(){
     if(!adminOnly())return;
     if(fx().league?.length&&!confirm("Replace the current league fixture and its draws?"))return;
@@ -800,7 +811,7 @@ window.deselectPlayer=function(){
       for(let i=0;i<n/2;i++){const a=ids[i],b=ids[n-1-i];if(a&&b)list.push(match(a,b,"Matchday "+(r+1)))}
       ids.splice(1,0,ids.pop());
     }
-    db.fix={league:list,semi:[],final:[]};persist();msg(list.length+" league matches created");
+    db.fix={league:list.concat(secondLeg(list)),semi:[],final:[]};persist();msg(db.fix.league.length+" league matches created");
   };
   window.makeSemi=function(){
     if(!adminOnly())return;
@@ -1012,7 +1023,7 @@ window.deselectPlayer=function(){
     const champ=winner(f.final||[]);
     const note=[1,2].map(k=>{const l=tie(f,k);if(!l.length||!l.every(full))return "";const w=winner(l);return "<div><b>Semi-final "+k+":</b> "+(w?tn(w)+" qualify for the final":"Level on duels and goals. Pick the finalist manually.")+"</div>"}).join("");
     page.innerHTML=(champ?'<div class="card" style="padding:24px;margin-bottom:16px;text-align:center"><h3>🏆 CHAMPION</h3><div style="font-size:40px;font-weight:700;color:var(--gold)">'+tn(champ)+'</div></div>':"")+table()+
-      section("LEAGUE STAGE","15 Matches • Single Round Robin • Top 4 qualify",f.league,admin?'<div><button class="btn green" style="margin-top:8px" onclick="makeLeague()">GENERATE RANDOM FIXTURE</button></div>':"")+
+      section("LEAGUE STAGE","30 Matches • Double Round Robin (Home & Away) • Top 4 qualify",f.league,admin?'<div><button class="btn green" style="margin-top:8px" onclick="makeLeague()">GENERATE RANDOM FIXTURE</button>'+(f.league?.length===15?' <button class="btn" style="margin-top:8px" onclick="addSecondLeg()">ADD SECOND LEG (KEEP SCORES)</button>':"")+'</div>':"")+
       section("SEMI-FINAL","2 Ties • 2 Legs Each • 4 Matches",f.semi,note+(admin?'<div>'+[1,2,3,4].map(i=>select("q"+i,keep["q"+i])).join("")+'<button class="btn" style="margin-top:6px" onclick="makeSemi()">CREATE SEMI-FINALS</button></div>':""))+
       section("🏆 GRAND FINAL","2 Teams • 1 Champion",f.final,admin?'<div>'+[1,2].map(i=>select("f"+i,keep["f"+i])).join("")+'<button class="btn" style="margin-top:6px" onclick="makeFinal()">CREATE FINAL</button></div>':"");
   };
