@@ -871,7 +871,7 @@ window.deselectPlayer=function(){
       if(A.length!==N||B.length!==N)return msg("Select exactly "+N+" players from each team");
       const x=shuffle(A),y=shuffle(B);
       const live=all().find(z=>z.id===id);
-      live.pairs=x.map((p,i)=>[p,y[i]]);live.score=null;
+      dropClaims(live);live.pairs=x.map((p,i)=>[p,y[i]]);live.score=null;
       box.style.display="none";persist();msg("Draw complete");
     };
   };
@@ -896,13 +896,13 @@ window.deselectPlayer=function(){
       Object.keys(store).forEach(k=>delete store[k]);
       Object.entries(v||{}).forEach(([mid,teams])=>Object.entries(teams).forEach(([t,x])=>store[mid+"/"+t]=x));
     })};
-    if(session.role==="admin"){all2("lineup",got);all2("result",res);return}
+    all2("result",res);
+    if(session.role==="admin"){all2("lineup",got);return}
     const mine=teamBy(session.team);
     if(!mine)return;
     all().filter(m=>m.a===mine.id||m.b===mine.id).forEach(m=>{
       const key=m.id+"/"+slug(mine);
       if(!paths.has("lineup/"+key))listen("lineup/"+key,v=>got[key]=v);
-      if(!paths.has("result/"+key))listen("result/"+key,v=>res[key]=v);
     });
   }
   // undefined = ekhono load hoyni, null = submit kora hoyni
@@ -927,12 +927,37 @@ window.deselectPlayer=function(){
   const scores=(m,t)=>(window.liveMode?res[m.id+"/"+slug(t)]:(db.result||{})[m.id+"/"+slug(t)])||{};
   const claims=(m,i)=>[m.a,m.b].map(teamBy).filter(Boolean).map(t=>({t,v:scores(m,t)[m.pairs[i].join("-")]})).filter(c=>c.v);
   const clash=c=>c.length>1&&(c[0].v.a!==c[1].v.a||c[0].v.b!==c[1].v.b);
+  // submit kora score nije thekei lineup e boshe jay
+  function applyScores(){
+    let changed=false;
+    all().forEach(m=>(m.pairs||[]).forEach((p,i)=>{
+      if(m.score?.[i])return;
+      const c=claims(m,i);
+      if(!c.length||clash(c))return;
+      m.score=m.pairs.map((x,k)=>m.score?.[k]||null);
+      m.score[i]=[c[0].v.a,c[0].v.b];
+      changed=true;
+    }));
+    if(changed&&session.role==="admin")setTimeout(()=>{auto();persist()},0);
+  }
+  // admin score muche dile ba notun draw korle purono submit-o muche jay
+  function dropClaims(m,duel){
+    [m.a,m.b].map(teamBy).filter(Boolean).forEach(t=>{
+      const key=m.id+"/"+slug(t);
+      if(window.liveMode)firebase.database().ref("result/"+key+(duel?"/"+duel:"")).remove().catch(()=>msg("Update the Firebase rules"));
+      else if(db.result?.[key]){if(duel)delete db.result[key][duel];else delete db.result[key]}
+    });
+  }
   const pending=(m,t)=>(m.pairs||[]).filter((p,i)=>!m.score?.[i]&&!scores(m,t)[p.join("-")]);
   function scoreBox(m){
     if(!m.pairs?.length)return "";
     const admin=session.role==="admin",mine=teamBy(session.team);
     if(!admin&&(!mine||(m.a!==mine.id&&m.b!==mine.id)))return "";
-    const lines=m.pairs.map((p,i)=>m.score?.[i]?"":claims(m,i).filter(c=>admin||c.t.id===mine.id).map(c=>'<small>📩 '+esc(c.t.name)+': '+pn(p[0])+' '+esc(c.v.a)+' - '+esc(c.v.b)+' '+pn(p[1])+(admin?"":" (waiting for admin)")+'</small>').join("")+(admin&&clash(claims(m,i))?'<small style="color:var(--red)">⚠️ Teams sent different scores</small>':"")).join("");
+    const lines=m.pairs.map((p,i)=>{
+      const g=m.score?.[i];
+      const diff=claims(m,i).filter(c=>!g||c.v.a!==g[0]||c.v.b!==g[1]);
+      return admin?diff.map(c=>'<small style="color:var(--red)">⚠️ '+esc(c.t.name)+' sent: '+pn(p[0])+' '+esc(c.v.a)+' - '+esc(c.v.b)+' '+pn(p[1])+'</small>').join(""):"";
+    }).join("");
     const button=!admin&&!denied&&pending(m,mine).length?'<button class="btn green" style="margin:6px 0" onclick="submitScore(\''+m.id+'\')">SUBMIT SCORE</button>':"";
     return '<div style="margin:6px 0">'+lines+button+'</div>';
   }
@@ -962,7 +987,7 @@ window.deselectPlayer=function(){
         if(window.liveMode)for(const [duel,v] of out)await firebase.database().ref("result/"+key+"/"+duel).set(v);
         else{db.result=Object.assign({},db.result);db.result[key]=Object.assign({},db.result[key],Object.fromEntries(out));persist()}
       }catch(e){$("scGo").disabled=false;return alert("Could not submit: "+(e.code||e.message))}
-      box.style.display="none";render();msg("Score sent to admin");
+      box.style.display="none";render();msg("Score updated");
     };
   };
   function subBox(m){
@@ -1040,7 +1065,9 @@ window.deselectPlayer=function(){
         if(el.value===""||!Number.isInteger(v)||v<0)return msg("Fill both scores of a duel with 0 or more");
         (score[i]=score[i]||[0,0])[el.dataset.s]=v;
       }
-      all().find(x=>x.id===id).score=score;auto();
+      const live=all().find(x=>x.id===id);
+      live.pairs.forEach((p,i)=>{if(!score[i]&&live.score?.[i])dropClaims(live,p.join("-"))});
+      live.score=score;auto();
       box.style.display="none";persist();msg("Score saved");
     };
   };
@@ -1244,6 +1271,7 @@ window.deselectPlayer=function(){
   render=function(){
     draw();
     watch();
+    applyScores();
     const keep={};["q1","q2","q3","q4","f1","f2"].forEach(i=>keep[i]=$(i)?.value||"");
     const f=db.fix||{},admin=session.role==="admin";
     const league=f.league||[];
