@@ -68,9 +68,10 @@ updateLoginTeams();
 <script src="sotp.js"></script>
 <script>
 (function(){
-  const MIN=7, MAX=10, BASE=1000, BUDGET=100000, STEPS=[500,1000,5000];
+  let MIN=7, MAX=10; const BASE=1000, BUDGET=100000, STEPS=[500,1000,5000];
   const draw=render;
   render=function(){
+    MIN=db.settings.minP||7;MAX=db.settings.maxP||10;
     db.settings.increment=BASE;
     db.teams.forEach(t=>t.budget=BUDGET);
     db.players.forEach(p=>{p.base=BASE;if(p.status!=="sold"&&(!p.bidTeam&&(p.id!==db.active||p.bid<BASE)))p.bid=BASE});
@@ -138,7 +139,7 @@ updateLoginTeams();
 })();
 </script>
 <script src="firebase-config.js"></script>
-<script src="live.js?v=7"></script>
+<script src="live.js?v=8"></script>
 <style>
 .player-stage{grid-template-columns:190px 1fr}.photo{width:190px;height:220px;position:relative}
 .photo img.regcard{position:absolute;max-width:none;width:433.33%;height:468.65%;left:-297.62%;top:-273.46%;object-fit:fill}
@@ -722,7 +723,7 @@ window.deselectPlayer=function(){
     if(!sold(p)||!to)return msg("Select a sold player and a team");
     const from=teamBy(p.team);
     if(from.id===to.id)return msg("Player is already in this team");
-    if(to.players.length>=10)return msg(to.name+" already has 10 players");
+    if(to.players.length>=(db.settings.maxP||10))return msg(to.name+" squad is full");
     if(left(to)<p.bid)return msg(to.name+" does not have enough budget");
     if(!confirm("Move "+p.name+" from "+from.name+" to "+to.name+"?"))return;
     take(p,from);give(p,to);log("TRANSFER",p.name,from.name+" → "+to.name,p.bid);
@@ -745,7 +746,7 @@ window.deselectPlayer=function(){
     const p=find("adP"),t=teamBy(Number($("adT").value)),price=Number($("adPrice").value);
     if(!p||p.status==="sold"||!t)return msg("Select an available player and a team");
     if($("adPrice").value===""||!Number.isInteger(price)||price<0)return msg("Enter a valid price");
-    if(t.players.length>=10)return msg(t.name+" already has 10 players");
+    if(t.players.length>=(db.settings.maxP||10))return msg(t.name+" squad is full");
     if(left(t)<price)return msg(t.name+" does not have enough budget");
     if(!confirm("Add "+p.name+" to "+t.name+" for "+price+"?"))return;
     if(db.active===p.id)db.active=null;
@@ -774,7 +775,7 @@ window.deselectPlayer=function(){
     const owned=db.players.filter(sold);
     const name=p=>p.name+(sold(p)?" • "+teamBy(p.team).name:"");
     options("trPlayer",owned,name);options("exA",owned,name);options("exB",owned,name);
-    options("delP",db.players,name);options("adP",db.players.filter(p=>p.status!=="sold"),p=>p.name+" • "+p.pos);options("adT",db.teams,t=>t.name+" ("+t.players.length+"/10)");options("trTeam",db.teams,t=>t.name);
+    options("delP",db.players,name);options("adP",db.players.filter(p=>p.status!=="sold"),p=>p.name+" • "+p.pos);options("adT",db.teams,t=>t.name+" ("+t.players.length+"/"+(db.settings.maxP||10)+")");options("trTeam",db.teams,t=>t.name);
   };
   render();
 })();
@@ -1114,6 +1115,26 @@ window.deselectPlayer=function(){
     }
     if(el.closest("#lineup")&&!el.closest("button"))window.closeLineup();
   });
+})();
+</script>
+<script>
+// admin: koyta player neowa jabe
+(function(){
+  const card=document.createElement("div");
+  card.className="card adminOnly";
+  card.innerHTML='<div class="head"><h3>SQUAD SIZE</h3></div><div class="field"><label>MINIMUM PLAYERS PER TEAM</label><input id="sqMin" type="number" min="1"></div><div class="field"><label>MAXIMUM PLAYERS PER TEAM</label><input id="sqMax" type="number" min="1"></div><button class="btn" id="sqSave">SAVE</button>';
+  document.querySelector("#settingsPage .layout").appendChild(card);
+  const fill=()=>{$("sqMin").value=db.settings.minP||7;$("sqMax").value=db.settings.maxP||10};
+  $("sqSave").onclick=()=>{
+    if(!adminOnly())return;
+    const min=Number($("sqMin").value),max=Number($("sqMax").value);
+    if(!Number.isInteger(min)||!Number.isInteger(max)||min<1||max<min||max>50)return msg("Enter valid numbers (minimum cannot be more than maximum)");
+    const over=db.teams.find(t=>t.players.length>max);
+    if(over)return msg(over.name+" already has "+over.players.length+" players");
+    db.settings.minP=min;db.settings.maxP=max;persist();msg("Squad size saved");
+  };
+  document.querySelector(".tab[data-page='settingsPage']").addEventListener("click",fill);
+  fill();
 })();
 </script>
 </body></html>

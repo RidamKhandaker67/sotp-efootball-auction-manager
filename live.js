@@ -12,11 +12,12 @@
   window.liveMode = true;
   const auth = firebase.auth(), base = firebase.database();
   const slug = t => t.name.toLowerCase().replace(/[^a-z0-9]/g,"");
-  const fail = e => { console.error(e); msg("Firebase: " + (e && (e.code || e.message) || "unknown error")); };
+  const fail = () => msg("Firebase error. Check the setup.");
   const enter = login, save = persist, adminBid = placeBid;
   let lastBid = null, synced = "";
   // 7 jon minimum (1000 kore taka joma thakbe), 10 jon maximum
-  const limit = t => t.players.length >= maxP() ? 0 : t.budget - t.spent - Math.max(0, minP() - 1 - t.players.length) * basePrice();
+  const maxP = () => db.settings.maxP || 10;
+  const limit = t => t.players.length >= maxP() ? 0 : t.budget - t.spent - Math.max(0, (db.settings.minP || 7) - 1 - t.players.length) * 1000;
 
   function publish(){
     if(session.role !== "admin") return;
@@ -25,7 +26,7 @@
     const leader = p && p.bidTeam ? slug(teamBy(p.bidTeam)) : "";
     const copy = Object.assign({}, db, {teams: db.teams.map(t => Object.assign({}, t, {pin: ""}))});
     if(!leader) base.ref("bid").remove().catch(fail);
-    base.ref("auction").set({active: p ? p.id : 0, bid: p ? p.bid : 0, inc: Number(db.settings.increment), leader, max, owners: Object.fromEntries(db.teams.flatMap(t => t.players.map(id => ["p" + id, slug(t)]))), steps: Object.fromEntries(steps().map(n => ["s" + n, n]))}).catch(fail);
+    base.ref("auction").set({active: p ? p.id : 0, bid: p ? p.bid : 0, inc: Number(db.settings.increment), leader, max}).catch(fail);
     synced = JSON.stringify(copy);
     base.ref("state").set(synced).catch(fail);
   }
@@ -35,7 +36,7 @@
     const b = lastBid, p = current();
     if(session.role !== "admin" || !b || !p || b.player !== p.id) return;
     const t = db.teams.find(x => slug(x) === b.team);
-    if(!t || window.liveOut[slug(t)] === p.id || p.bidTeam === t.id || ![0, ...steps()].includes(b.amount - p.bid) || (b.amount === p.bid && p.bidTeam) || (b.amount - p.bid >= 5000 && p.bid < b.amount - p.bid) || b.amount > limit(t)) return;
+    if(!t || window.liveOut[slug(t)] === p.id || p.bidTeam === t.id || ![0,500,1000,5000].includes(b.amount - p.bid) || (b.amount === p.bid && p.bidTeam) || (b.amount - p.bid === 5000 && p.bid < 5000) || b.amount > limit(t)) return;
     p.bid = b.amount; p.bidTeam = t.id;
     db.history.unshift({type:"BID", player:p.name, detail:t.name + " placed a bid", price:b.amount, time:Date.now()});
     persist(); msg(t.name + " bid " + cash(b.amount));
@@ -59,10 +60,7 @@
     const role = $("loginRole").value, pass = $("loginPin").value;
     const team = teamBy(Number($("loginTeam").value));
     const email = (role === "admin" ? "admin" : slug(team)) + "@sotp.app";
-    try {
-      await auth.setPersistence(firebase.auth.Auth.Persistence.SESSION);
-      await auth.signInWithEmailAndPassword(email, pass);
-    }
+    try { await auth.signInWithEmailAndPassword(email, pass); }
     catch(e) { return msg("Incorrect password"); }
     if(role === "admin") $("loginPin").value = "1234";
     else team.pin = pass;
@@ -70,7 +68,7 @@
     let online = null;
     if(role === "admin"){
       try { online = (await base.ref("state").once("value")).val(); }
-      catch(e) { return fail(e); }
+      catch(e) { return fail(); }
       if(online){ synced = online; db = JSON.parse(online); save(); }
     }
     await enter();
@@ -78,17 +76,17 @@
     else { if(!online) publish(); apply(); }
   };
 
-  placeBid = function(step = steps()[0]){
+  placeBid = function(step = 1000){
     if(session.role === "admin") return adminBid(step);
     const p = current(), t = teamBy(session.team);
     if(!p) return msg("No player is in the auction");
-    if(t.players.length >= maxP()) return msg("Your team already has " + maxP() + " players");
+    if(t.players.length >= maxP()) return msg("Your squad is full");
     if(p.bidTeam === t.id) return msg("Your bid is already the highest");
-    if(step >= 5000 && p.bid < step) return msg("+" + step + " bidding opens once the bid reaches " + step);
-    if(step === 0 && p.bidTeam) return msg("Interest is closed, bid +" + steps()[0] + " or more");
+    if(step === 5000 && p.bid < 5000) return msg("+5000 bid 5000 howar por");
+    if(step === 0 && p.bidTeam) return msg("Interest is closed, bid +500 or more");
     const amount = p.bid + step;
     if(amount > limit(t)) return msg("Max bid " + cash(Math.max(0, limit(t))));
-    base.ref("bid").set({player:p.id, team:slug(t), amount, step:"s" + step})
+    base.ref("bid").set({player:p.id, team:slug(t), amount})
       .then(() => msg("Bid " + cash(amount)))
       .catch(() => msg("Bid failed: not enough budget or someone bid first"));
   };
