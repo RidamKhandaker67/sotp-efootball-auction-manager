@@ -1729,7 +1729,8 @@ window.deselectPlayer=function(){
     ["auction","Auction (select, bid, sold, unsold, wheel)","#adminAuctionActions,#bidPanel,#spinBtn,#useBtn,#availableList button,#timerBox button"],
     ["players","Players (add, edit, delete)","#playersPage .adminOnly,#playersTable button"],
     ["teams","Teams (create, edit, delete)","#teamsPage .adminOnly,[onclick^=editTeam],[onclick^=deleteTeam]"],
-    ["score","Fixtures, draw and score","[onclick^=matchSettings],[onclick^=make],[onclick^=addSecond],[onclick^=drawMatch],[onclick^=scoreMatch],[onclick^=subSwap]"],
+    ["draw","Fixture and player draw","[onclick^=make],[onclick^=addSecond],[onclick^=drawMatch]"],
+    ["score","Score, match settings, sub/swap","[onclick^=matchSettings],[onclick^=scoreMatch],[onclick^=subSwap]"],
     ["history","Clear auction history","[onclick^=clearHistory]"],
     ["settings","Admin settings and backup",".tab[data-page=settingsPage],#settingsPage,#adminTools"],
     ["ids","Edit player UID and device",""],
@@ -1810,7 +1811,7 @@ window.deselectPlayer=function(){
       if(session.role !== "admin" || session.ref) return;
       const value = {name: $("refName").value.trim().slice(0, 60)};
       setting.querySelectorAll("[data-k]").forEach(c => value[c.dataset.k] = c.checked);
-      value.run = ["auction","players","teams","score","history","settings"].some(k => value[k]);
+      value.run = ["auction","players","teams","draw","score","history","settings"].some(k => value[k]);
       db.ms = Object.assign({}, db.ms, {ref: value.name});
       persist();
       data.ref("perms").set(value).then(() => msg("Referee access saved")).catch(() => msg("Publish the new Firebase rules"));
@@ -1842,7 +1843,16 @@ window.deselectPlayer=function(){
   };
   const pub=document.createElement("div");
   pub.id="pubStats";pub.style.marginTop="20px";
-  ($("publicFix")||$("loginView")).after(pub);
+  const home=$("publicFix"),nav=home.firstElementChild,btn=document.createElement("button");
+  home.appendChild(pub);pub.style.display="none";
+  btn.className="tab";btn.textContent="STATS";nav.appendChild(btn);
+  const others=[...home.children].filter(x=>x!==nav&&x!==pub);
+  btn.onclick=e=>{
+    e.stopPropagation();
+    [...nav.children].forEach(x=>x.classList.toggle("active",x===btn));
+    others.forEach(x=>x.style.display="none");pub.style.display="";
+  };
+  [...nav.children].filter(x=>x!==btn).forEach(x=>x.addEventListener("click",()=>pub.style.display="none"));
 
   const matches=()=>[...(db.fix?.league||[]),...(db.fix?.semi||[]),...(db.fix?.final||[])];
   const full=m=>!!m.pairs?.length&&m.pairs.every((p,i)=>m.score?.[i]);
@@ -1922,7 +1932,6 @@ window.deselectPlayer=function(){
   [page,pub].forEach(el=>el.addEventListener("click",e=>{const b=e.target.closest("[data-day]");if(b)download(b.dataset.day)}));
   let shown="";
   function update(){
-    pub.style.display=$("appView").classList.contains("hidden")?"":"none";
     const h=html();
     if(h!==shown){shown=h;page.innerHTML=h;pub.innerHTML=h}
   }
