@@ -863,6 +863,10 @@ html.light #activeName{text-shadow:none}
   box.innerHTML = '<div class="homeSlide"></div><div class="card" id="homeNow"></div><div class="card"><div class="head"><h3>ALL PLAYERS</h3></div><input type="search" id="homeSearch" placeholder="Search player or team" style="width:100%;padding:10px;margin-bottom:10px;border-radius:6px;border:1px solid var(--line);background:var(--panel);color:var(--txt)"><div class="tablewrap"><table><thead><tr><th>PLAYER</th><th>TEAM</th><th>PRICE</th><th>USER ID</th><th>DEVICE</th></tr></thead><tbody></tbody></table></div></div>';
   const slide = box.querySelector(".homeSlide"), rows = box.querySelector("tbody"), search = $("homeSearch");
   let online = null, watching = false, logos = "", drawn = "";
+  const pick = document.createElement("select");
+  pick.style.cssText = search.style.cssText;
+  search.after(pick);
+  pick.onchange = () => update();
   const money = n => "৳" + Number(n).toLocaleString("en-IN");
   const logoOf = t => t.logo || t.name.toLowerCase().replace(/[^a-z0-9]/g,"") + ".png";
 
@@ -873,6 +877,13 @@ html.light #activeName{text-shadow:none}
     }
     if(session.role) return;
     const key = db.teams.map(logoOf).join();
+    const teamKey = db.teams.map(t => t.name).join();
+    if(pick.dataset.key !== teamKey){
+      const keep = pick.value;
+      pick.replaceChildren(new Option("All teams", ""), ...db.teams.map(t => new Option(t.name, t.name)));
+      pick.value = db.teams.some(t => t.name === keep) ? keep : "";
+      pick.dataset.key = teamKey;
+    }
     if(key !== logos){
       logos = key;
       const card = t => `<div><img src="${esc(logoOf(t))}" alt="" onerror="this.style.visibility='hidden'">${esc(t.name)}</div>`;
@@ -884,7 +895,7 @@ html.light #activeName{text-shadow:none}
     const list = db.players.map(x => {
       const t = teamBy(x.team), v = (online || db.info || {})["p" + x.id] || {};
       return {name: x.name, photo: x.photo, team: t ? t.name : x.status === "unsold" ? "Unsold" : "Not sold yet", price: x.status === "sold" ? money(x.bid) : "—", uid: v.uid || "—", device: v.device || "—"};
-    }).filter(x => (x.name + " " + x.team).toLowerCase().includes(q));
+    }).filter(x => (!pick.value || x.team === pick.value) && (x.name + " " + x.team).toLowerCase().includes(q));
     const all = JSON.stringify([now, list]);
     if(all === drawn) return;
     drawn = all;

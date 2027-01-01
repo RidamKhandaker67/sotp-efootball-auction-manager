@@ -1365,19 +1365,23 @@ window.deselectPlayer=function(){
       r.p++;r.f+=g[k];r.a+=g[1-k];r[g[k]>g[1-k]?"w":g[k]<g[1-k]?"l":"d"]++;
     }));
     return '<div class="item" style="justify-content:flex-start;align-items:flex-start;gap:14px">'+face(p.photo,p.name,"","")+
-      '<div><strong style="font-size:14px">'+esc(p.name)+'</strong><small>COBEG Rank: '+esc(p.pos)+'</small><small>Team: '+(t?esc(t.name):"—")+'</small><small>'+(p.status==="sold"?"Sold • "+cash(p.bid):esc(p.status.toUpperCase())+" • Base "+cash(p.base))+'</small>'+
+      '<div><strong style="font-size:14px">'+esc(p.name)+'</strong><small>COBEG Rank: '+esc(p.pos)+'</small><small class="pid">User ID: '+esc(window.pinfo?.["p"+p.id]?.uid||db.info?.["p"+p.id]?.uid||"—")+' • Device: '+esc(window.pinfo?.["p"+p.id]?.device||db.info?.["p"+p.id]?.device||"—")+'</small><small>Team: '+(t?esc(t.name):"—")+'</small><small>'+(p.status==="sold"?"Sold • "+cash(p.bid):esc(p.status.toUpperCase())+" • Base "+cash(p.base))+'</small>'+
       '<small style="color:var(--cyan)">Played '+r.p+' • Won '+r.w+' • Draw '+r.d+' • Lost '+r.l+'</small><small style="color:var(--cyan)">Goals '+r.f+' • Conceded '+r.a+'</small></div></div>';
   }
   function playerPanel(host){
-    host.innerHTML='<div class="card" style="padding:16px"><h3>PLAYER DETAILS</h3><input type="search" placeholder="Search player, team or rank" style="width:100%;padding:10px;margin:8px 0 12px;border-radius:6px;border:1px solid var(--line);background:var(--panel);color:var(--txt);font:inherit"><div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px"></div></div>';
-    const search=host.querySelector("input"),grid=search.nextElementSibling;
+    host.innerHTML='<div class="card" style="padding:16px"><h3>PLAYER DETAILS</h3><input type="search" placeholder="Search player, team or rank" style="width:100%;padding:10px;margin:8px 0 12px;border-radius:6px;border:1px solid var(--line);background:var(--panel);color:var(--txt);font:inherit"><select style="width:100%;padding:10px;margin:0 0 12px;border-radius:6px;border:1px solid var(--line);background:var(--panel);color:var(--txt);font:inherit"></select><div class="pgrid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px"></div></div>';
+    const search=host.querySelector("input"),pick=host.querySelector("select"),grid=host.querySelector(".pgrid");
+    let teams="",listening=false;
     let shown="";
     const update=()=>{
+      if(!listening&&window.firebase&&firebase.apps.length){listening=true;firebase.database().ref("info").on("value",s=>{window.pinfo=s.val()||{};update()},()=>{})}
+      const names=db.teams.map(t=>t.id+t.name).join();
+      if(names!==teams){teams=names;const keep=pick.value;pick.replaceChildren(new Option("All teams",""),...db.teams.map(t=>new Option(t.name,t.id)));pick.value=db.teams.some(t=>String(t.id)===keep)?keep:""}
       const q=search.value.trim().toLowerCase();
-      const html=db.players.filter(p=>(p.name+" "+(teamBy(p.team)?.name||"")+" "+p.pos).toLowerCase().includes(q)).map(playerCard).join("")||'<span class="muted">No players found.</span>';
+      const html=db.players.filter(p=>!pick.value||String(p.team)===pick.value).filter(p=>(p.name+" "+(teamBy(p.team)?.name||"")+" "+p.pos).toLowerCase().includes(q)).map(playerCard).join("")||'<span class="muted">No players found.</span>';
       if(html!==shown){shown=html;grid.innerHTML=html}
     };
-    search.oninput=update;
+    search.oninput=pick.onchange=update;
     host.addEventListener("load",e=>{
       const i=e.target;
       if(i.tagName==="IMG")i.classList.toggle("lu-card",Math.abs(i.naturalWidth/i.naturalHeight-1638/2048)<0.005);
