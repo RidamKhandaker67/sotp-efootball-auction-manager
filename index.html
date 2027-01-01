@@ -844,34 +844,107 @@ window.deselectPlayer=function(){
   };
 
   const card=m=>'<div class="item" style="display:block"><small>'+esc(m.label)+'</small><div style="font-size:18px;font-weight:700;margin:6px 0">'+tn(m.a)+' <span style="color:var(--red)">VS</span> '+tn(m.b)+'</div>'+
-    (m.pairs||[]).map((p,i)=>'<div style="display:grid;grid-template-columns:1fr auto 1fr;gap:8px;padding:3px 0;border-top:1px solid var(--line)"><span style="text-align:right">'+pn(p[0])+'</span><b style="color:var(--gold)">'+(m.score?m.score[i][0]+" - "+m.score[i][1]:i+1)+'</b><span>'+pn(p[1])+'</span></div>').join("")+
+    (m.pairs||[]).map((p,i)=>'<div style="display:grid;grid-template-columns:1fr auto 1fr;gap:8px;padding:3px 0;border-top:1px solid var(--line)"><span style="text-align:right">'+pn(p[0])+'</span><b style="color:var(--gold)">'+(m.score?.[i]?m.score[i][0]+" - "+m.score[i][1]:i+1)+'</b><span>'+pn(p[1])+'</span></div>').join("")+
     (session.role==="admin"?'<button class="btn" style="margin-top:8px" onclick="drawMatch(\''+m.id+'\')">'+(m.pairs?.length?"REDRAW":"DRAW PLAYERS")+'</button>'+(m.pairs?.length?' <button class="btn green" style="margin-top:8px" onclick="scoreMatch(\''+m.id+'\')">ENTER SCORE</button>':""):"")+
+    (m.pairs?.length?' <button class="btn secondary" style="margin-top:8px" onclick="matchCard(\''+m.id+'\')">MATCH CARD</button>':"")+
     (m.score?'<div style="margin-top:8px;font-weight:700;color:var(--cyan)">RESULT (duels won): '+wins(m,0)+' - '+wins(m,1)+'</div>':"")+'</div>';
-  const wins=(m,s)=>m.score.filter(g=>g[s]>g[1-s]).length;
-  const goals=(m,s)=>m.score.reduce((n,g)=>n+g[s],0);
+  const wins=(m,s)=>(m.score||[]).filter(g=>g&&g[s]>g[1-s]).length;
+  const full=m=>!!m.score&&m.score.length===m.pairs?.length&&m.score.every(Boolean);
+  const goals=(m,s)=>(m.score||[]).reduce((n,g)=>n+(g?g[s]:0),0);
   window.scoreMatch=function(id){
     if(!adminOnly())return;
     const m=all().find(x=>x.id===id);
-    const input=(i,s)=>'<input type="number" min="0" data-i="'+i+'" data-s="'+s+'" value="'+(m.score?m.score[i][s]:"")+'" style="width:52px;padding:6px;text-align:center;background:#0b0819;color:var(--txt);border:1px solid var(--line)">';
-    box.innerHTML='<div class="card" style="width:100%;max-width:560px;max-height:90vh;overflow:auto;padding:20px"><h3>'+tn(m.a)+' VS '+tn(m.b)+'</h3><small>Enter goals for all '+m.pairs.length+' duels</small>'+
+    const input=(i,s)=>'<input type="number" min="0" data-i="'+i+'" data-s="'+s+'" value="'+(m.score?.[i]?m.score[i][s]:"")+'" style="width:52px;padding:6px;text-align:center;background:#0b0819;color:var(--txt);border:1px solid var(--line)">';
+    box.innerHTML='<div class="card" style="width:100%;max-width:560px;max-height:90vh;overflow:auto;padding:20px"><h3>'+tn(m.a)+' VS '+tn(m.b)+'</h3><small>Leave a duel empty if it has not been played</small>'+
       m.pairs.map((p,i)=>'<div style="display:grid;grid-template-columns:1fr auto auto 1fr;gap:6px;align-items:center;margin-top:8px"><span style="text-align:right">'+pn(p[0])+'</span>'+input(i,0)+input(i,1)+'<span>'+pn(p[1])+'</span></div>').join("")+
       '<div style="margin-top:14px"><button class="btn" id="sGo">SAVE SCORE</button> <button class="btn secondary" id="sNo">CANCEL</button></div></div>';
     box.style.display="flex";
     $("sNo").onclick=()=>box.style.display="none";
     $("sGo").onclick=()=>{
-      const score=m.pairs.map(()=>[0,0]);
+      const score=m.pairs.map(()=>null);
       for(const el of box.querySelectorAll("input[data-i]")){
+        const i=el.dataset.i,other=box.querySelector('input[data-i="'+i+'"][data-s="'+(1-el.dataset.s)+'"]');
+        if(el.value===""&&other.value==="")continue;
         const v=Number(el.value);
-        if(el.value===""||!Number.isInteger(v)||v<0)return msg("Fill every score with 0 or more");
-        score[el.dataset.i][el.dataset.s]=v;
+        if(el.value===""||!Number.isInteger(v)||v<0)return msg("Fill both scores of a duel with 0 or more");
+        (score[i]=score[i]||[0,0])[el.dataset.s]=v;
       }
-      all().find(x=>x.id===id).score=score;
+      all().find(x=>x.id===id).score=score;auto();
       box.style.display="none";persist();msg("Score saved");
     };
   };
+  // duels won, tarpor goals diye winner; shoman hole 0
+  const winner=list=>{
+    if(!list.length||!list.every(full))return 0;
+    const a=list[0].a,b=list[0].b;
+    const total=(f,id)=>list.reduce((n,m)=>n+f(m,m.a===id?0:1),0);
+    const diff=total(wins,a)-total(wins,b)||total(goals,a)-total(goals,b);
+    return diff>0?a:diff<0?b:0;
+  };
+  const tie=(f,k)=>(f.semi||[]).filter(m=>m.label.startsWith("Semi-final "+k));
+  function auto(){
+    const f=fx(),done=l=>l?.length&&l.every(full),played=l=>(l||[]).some(m=>m.score);
+    if(done(f.league)&&!played(f.semi)){
+      const t=standings().slice(0,4).map(r=>r.id),list=[];
+      if(t.length<4)return;
+      [[t[0],t[3],1],[t[1],t[2],2]].forEach(([a,b,k])=>list.push(match(a,b,"Semi-final "+k+" • Leg 1"),match(b,a,"Semi-final "+k+" • Leg 2")));
+      f.semi=list;f.final=[];
+    }
+    const x=winner(tie(f,1)),y=winner(tie(f,2));
+    if(x&&y&&!played(f.final)&&!(f.final?.[0]?.a===x&&f.final[0].b===y))f.final=[match(x,y,"Grand Final")];
+  }
+  const sessions=[["𝗦𝘁𝗮𝗿",[0,1],"10:20pm-10:30pm"],["𝗠𝗶𝗱𝗻𝗶𝗴𝗵𝘁",[2,3,4],"11:20pm-11:30pm"],["𝗡𝗼𝗻-𝗦𝘁𝗮𝗿",[5,6],"1:00am-1:10am"]];
+  const keySide=[0,1,0,1,1,0,1];
+  const plain=(list,id)=>list.find(x=>x.id===id)?.name||"—";
+  function cardText(m,date,ref){
+    const A=teamBy(m.a),B=teamBy(m.b);
+    const lines=["SOTP BID TOURNAMENT SEASON 4","",plain(db.teams,m.a)+" ( Home ) ⚒️ "+plain(db.teams,m.b),""];
+    sessions.forEach(([name,idx,time])=>{
+      lines.push(name+": "+(date||"Date")+" | Response "+time,"");
+      idx.forEach(i=>{
+        const p=m.pairs[i],g=m.score?.[i];
+        if(!p)return;
+        lines.push(plain(db.players,p[0])+(keySide[i]===0?" 🔑":"")+" "+(g?g[0]:0)+" 🆚 "+(g?g[1]:0)+" "+plain(db.players,p[1])+(keySide[i]===1?" 🔑":""));
+      });
+      lines.push("");
+    });
+    const left=m.pairs.length-(m.score||[]).filter(Boolean).length, two=n=>String(n).padStart(2,"0");
+    lines.push("𝗠𝗮𝘁𝗰𝗵 𝗥𝗲𝗺𝗮𝗶𝗻𝗶𝗻𝗴: "+two(left),
+      "𝗪𝗜𝗡𝗦: "+plain(db.teams,m.a)+" "+two(wins(m,0))+" | "+plain(db.teams,m.b)+" "+two(wins(m,1)),
+      "𝗖𝗮𝗽𝘁𝗮𝗶𝗻: "+(A?.owner||"—")+" & "+(B?.owner||"—"),
+      "𝗥𝗲𝗳𝗲𝗿𝗲𝗲: "+(ref||"Name"));
+    return lines.join("\n");
+  }
+  window.matchCard=function(id){
+    const m=all().find(x=>x.id===id),admin=session.role==="admin";
+    const css="width:100%;padding:8px;background:#0b0819;color:var(--txt);border:1px solid var(--line);font:inherit";
+    box.innerHTML='<div class="card" style="width:100%;max-width:560px;max-height:90vh;overflow:auto;padding:20px"><h3>MATCH CARD</h3>'+
+      (admin?'<div class="field"><label>DATE</label><input id="mDate" style="'+css+'"></div><div class="field"><label>REFEREE</label><input id="mRef" style="'+css+'"></div>':"")+
+      '<textarea id="mText" readonly rows="18" style="'+css+';margin:10px 0"></textarea><button class="btn" id="mCopy">COPY</button> <button class="btn secondary" id="mClose">CLOSE</button></div>';
+    box.style.display="flex";
+    const show=()=>$("mText").value=cardText(m,admin?$("mDate").value.trim():m.date,admin?$("mRef").value.trim():m.ref);
+    if(admin){
+      $("mDate").value=m.date||"";$("mRef").value=m.ref||"";
+      $("mDate").oninput=$("mRef").oninput=show;
+    }
+    show();
+    const keep=()=>{
+      const live=all().find(x=>x.id===id);
+      if(!admin||!live)return;
+      const d=$("mDate").value.trim(),r=$("mRef").value.trim();
+      if(d!==(live.date||"")||r!==(live.ref||"")){live.date=d;live.ref=r;persist()}
+    };
+    $("mCopy").onclick=()=>{
+      keep();
+      const t=$("mText");
+      (navigator.clipboard?navigator.clipboard.writeText(t.value):Promise.reject())
+        .catch(()=>{t.select();document.execCommand("copy")}).then(()=>msg("Copied"));
+    };
+    $("mClose").onclick=()=>{keep();box.style.display="none"};
+  };
   function standings(){
     const rows=db.teams.map(t=>({id:t.id,name:t.name,p:0,w:0,d:0,l:0,dw:0,dl:0,gf:0,ga:0,pts:0}));
-    (db.fix?.league||[]).filter(m=>m.score).forEach(m=>{
+    (db.fix?.league||[]).filter(full).forEach(m=>{
       [[m.a,0],[m.b,1]].forEach(([tid,s])=>{
         const r=rows.find(x=>x.id===tid);if(!r)return;
         const mine=wins(m,s),his=wins(m,1-s);
@@ -896,10 +969,12 @@ window.deselectPlayer=function(){
     const keep={};["q1","q2","q3","q4","f1","f2"].forEach(i=>keep[i]=$(i)?.value||"");
     const f=db.fix||{},admin=session.role==="admin";
     const league=f.league||[];
-    if(league.length&&league.every(m=>m.score))standings().slice(0,4).forEach((r,i)=>{if(!keep["q"+(i+1)])keep["q"+(i+1)]=String(r.id)});
-    page.innerHTML=table()+
+    if(league.length&&league.every(full))standings().slice(0,4).forEach((r,i)=>{if(!keep["q"+(i+1)])keep["q"+(i+1)]=String(r.id)});
+    const champ=winner(f.final||[]);
+    const note=[1,2].map(k=>{const l=tie(f,k);if(!l.length||!l.every(full))return "";const w=winner(l);return "<div><b>Semi-final "+k+":</b> "+(w?tn(w)+" qualify for the final":"Level on duels and goals. Pick the finalist manually.")+"</div>"}).join("");
+    page.innerHTML=(champ?'<div class="card" style="padding:24px;margin-bottom:16px;text-align:center"><h3>🏆 CHAMPION</h3><div style="font-size:40px;font-weight:700;color:var(--gold)">'+tn(champ)+'</div></div>':"")+table()+
       section("LEAGUE STAGE","15 Matches • Single Round Robin • Top 4 qualify",f.league,admin?'<div><button class="btn green" style="margin-top:8px" onclick="makeLeague()">GENERATE RANDOM FIXTURE</button></div>':"")+
-      section("SEMI-FINAL","2 Ties • 2 Legs Each • 4 Matches",f.semi,admin?'<div>'+[1,2,3,4].map(i=>select("q"+i,keep["q"+i])).join("")+'<button class="btn" style="margin-top:6px" onclick="makeSemi()">CREATE SEMI-FINALS</button></div>':"")+
+      section("SEMI-FINAL","2 Ties • 2 Legs Each • 4 Matches",f.semi,note+(admin?'<div>'+[1,2,3,4].map(i=>select("q"+i,keep["q"+i])).join("")+'<button class="btn" style="margin-top:6px" onclick="makeSemi()">CREATE SEMI-FINALS</button></div>':""))+
       section("🏆 GRAND FINAL","2 Teams • 1 Champion",f.final,admin?'<div>'+[1,2].map(i=>select("f"+i,keep["f"+i])).join("")+'<button class="btn" style="margin-top:6px" onclick="makeFinal()">CREATE FINAL</button></div>':"");
   };
   render();
