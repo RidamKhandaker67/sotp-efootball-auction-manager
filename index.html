@@ -880,7 +880,7 @@ window.deselectPlayer=function(){
 
   // SQUAD SUBMIT: owner ekbar submit korbe, admin draw er somoy change korte parbe
   const slug=t=>t.name.toLowerCase().replace(/[^a-z0-9]/g,"");
-  const got={},res={},subs=[],paths=new Set();
+  const got={},res={},chg={},subs=[],paths=new Set();
   let who="",denied=false;
   const online=()=>window.liveMode&&firebase.auth().currentUser;
   const later=()=>setTimeout(()=>render(),0);
@@ -893,12 +893,13 @@ window.deselectPlayer=function(){
   function watch(){
     if(!online()||!session.role)return;
     const now=firebase.auth().currentUser.uid+session.role+session.team;
-    if(now!==who){who=now;subs.splice(0).forEach(r=>r.off());paths.clear();[got,res].forEach(o=>Object.keys(o).forEach(k=>delete o[k]));denied=false}
+    if(now!==who){who=now;subs.splice(0).forEach(r=>r.off());paths.clear();[got,res,chg].forEach(o=>Object.keys(o).forEach(k=>delete o[k]));denied=false}
     const all2=(path,store)=>{if(!paths.has(path))listen(path,v=>{
       Object.keys(store).forEach(k=>delete store[k]);
       Object.entries(v||{}).forEach(([mid,teams])=>Object.entries(teams).forEach(([t,x])=>store[mid+"/"+t]=x));
     })};
     all2("result",res);
+    all2("change",chg);
     if(session.role==="admin"){all2("lineup",got);return}
     const mine=teamBy(session.team);
     if(!mine)return;
@@ -927,7 +928,14 @@ window.deselectPlayer=function(){
   }
   // SCORE SUBMIT: owner pathay, admin save korle table e jay
   const scores=(m,t)=>(window.liveMode?res[m.id+"/"+slug(t)]:(db.result||{})[m.id+"/"+slug(t)])||{};
-  const claims=(m,i)=>[m.a,m.b].map(teamBy).filter(Boolean).map(t=>({t,v:scores(m,t)[m.pairs[i].join("-")]})).filter(c=>c.v);
+  const side=(m,t)=>m.a===t.id?0:1;
+  // submit er key purono jora diye; sub thakle notun jorao mile
+  const entry=(m,t,i)=>Object.entries(scores(m,t)).find(([k,v])=>{
+    const now=m.pairs[i].join("-"),ids=k.split("-").map(Number);
+    if(v.sub)ids[side(m,t)]=v.sub;
+    return k===now||ids.join("-")===now;
+  });
+  const claims=(m,i)=>[m.a,m.b].map(teamBy).filter(Boolean).map(t=>({t,v:entry(m,t,i)?.[1]})).filter(c=>c.v);
   const clash=c=>c.length>1&&(c[0].v.a!==c[1].v.a||c[0].v.b!==c[1].v.b);
   // submit kora score nije thekei lineup e boshe jay
   function applyScores(){
@@ -936,6 +944,13 @@ window.deselectPlayer=function(){
       if(m.score?.[i])return;
       const c=claims(m,i);
       if(!c.length||clash(c))return;
+      // owner er deya substitute lineup e boshano
+      for(const {t,v} of c){
+        const k=side(m,t);
+        if(!v.sub||m.pairs[i][k]===v.sub)continue;
+        if(!t.players.includes(v.sub)||m.pairs.some(x=>x.includes(v.sub)))return;
+        m.pairs[i][k]=v.sub;changed=true;
+      }
       m.score=m.pairs.map((x,k)=>m.score?.[k]||null);
       m.score[i]=[c[0].v.a,c[0].v.b];
       changed=true;
@@ -943,14 +958,37 @@ window.deselectPlayer=function(){
     if(changed&&session.role==="admin")setTimeout(()=>{auto();persist()},0);
   }
   // admin score muche dile ba notun draw korle purono submit-o muche jay
-  function dropClaims(m,duel){
+  // owner der sub / swap: somoy onujayi boshe, ekbar boshle m.done e thake
+  function applyChanges(){
+    let changed=false;
+    all().forEach(m=>{
+      if(!m.pairs?.length)return;
+      [m.a,m.b].map(teamBy).filter(Boolean).forEach(t=>{
+        const k=side(m,t),key=m.id+"/"+slug(t);
+        const list=(window.liveMode?chg[key]:(db.change||{})[key])||{};
+        Object.keys(list).sort().forEach(id=>{
+          const c=list[id],tag=slug(t)+"/"+id;
+          if((m.done||[]).includes(tag))return;
+          const pos=m.pairs.findIndex(p=>p[k]===c.from),other=m.pairs.findIndex(p=>p[k]===c.to);
+          if(pos<0||!t.players.includes(c.to)||c.swap!==(other>=0))return;
+          if(m.score?.[pos]||(other>=0&&m.score?.[other]))return;
+          m.pairs[pos][k]=c.to;
+          if(other>=0)m.pairs[other][k]=c.from;
+          m.done=[...(m.done||[]),tag];changed=true;
+        });
+      });
+    });
+    if(changed&&session.role==="admin")setTimeout(()=>persist(),0);
+  }
+  function dropClaims(m,i){
     [m.a,m.b].map(teamBy).filter(Boolean).forEach(t=>{
-      const key=m.id+"/"+slug(t);
+      const key=m.id+"/"+slug(t),duel=i===undefined?"":entry(m,t,i)?.[0];
+      if(duel===undefined)return;
       if(window.liveMode)firebase.database().ref("result/"+key+(duel?"/"+duel:"")).remove().catch(()=>msg("Update the Firebase rules"));
       else if(db.result?.[key]){if(duel)delete db.result[key][duel];else delete db.result[key]}
     });
   }
-  const pending=(m,t)=>(m.pairs||[]).filter((p,i)=>!m.score?.[i]&&!scores(m,t)[p.join("-")]);
+  const pending=(m,t)=>(m.pairs||[]).filter((p,i)=>!m.score?.[i]&&!entry(m,t,i));
   function scoreBox(m){
     if(!m.pairs?.length)return "";
     const admin=session.role==="admin",mine=teamBy(session.team);
@@ -966,20 +1004,24 @@ window.deselectPlayer=function(){
   window.submitScore=function(id){
     const m=all().find(x=>x.id===id),t=teamBy(session.team);
     if(session.role!=="owner"||!m||!t||(m.a!==t.id&&m.b!==t.id))return;
-    const list=pending(m,t);
+    const list=pending(m,t),mine=side(m,t);
+    const bench=squad(t.id).filter(q=>!m.pairs.some(x=>x.includes(q.id)));
+    const player=(p,i,k)=>k!==mine?pn(p[k]):'<select id="scp'+i+'" style="width:100%;min-width:0;padding:6px;background:#0b0819;color:var(--txt);border:1px solid var(--line)"><option value="">'+pn(p[k])+'</option>'+bench.map(q=>'<option value="'+q.id+'">SUB: '+esc(q.name)+'</option>').join("")+'</select>';
     const input=(i,k)=>'<input type="number" min="0" max="99" id="sc'+k+i+'" style="width:52px;padding:6px;text-align:center;background:#0b0819;color:var(--txt);border:1px solid var(--line)">';
-    box.innerHTML='<div class="card" style="width:100%;max-width:560px;max-height:90vh;overflow:auto;padding:20px"><h3>SUBMIT SCORE</h3><small>Fill only the duels already played. You cannot change a score after submitting.</small>'+
-      list.map((p,i)=>'<div style="display:grid;grid-template-columns:1fr auto auto 1fr;gap:6px;align-items:center;margin-top:8px"><span style="text-align:right">'+pn(p[0])+'</span>'+input(i,"a")+input(i,"b")+'<span>'+pn(p[1])+'</span></div>').join("")+
+    box.innerHTML='<div class="card" style="width:100%;max-width:560px;max-height:90vh;overflow:auto;padding:20px"><h3>SUBMIT SCORE</h3><small>Fill only the duels already played. If another player played for your team, choose him from the list. You cannot change it after submitting.</small>'+
+      list.map((p,i)=>'<div style="display:grid;grid-template-columns:1fr auto auto 1fr;gap:6px;align-items:center;margin-top:8px"><span style="text-align:right;min-width:0">'+player(p,i,0)+'</span>'+input(i,"a")+input(i,"b")+'<span style="min-width:0">'+player(p,i,1)+'</span></div>').join("")+
       '<div style="margin-top:14px"><button class="btn green" id="scGo">SUBMIT</button> <button class="btn secondary" id="dNo">CANCEL</button></div></div>';
     box.style.display="flex";
     $("dNo").onclick=()=>box.style.display="none";
     $("scGo").onclick=async()=>{
-      const out=[];
+      const out=[],used=new Set();
       for(let i=0;i<list.length;i++){
         const a=$("sca"+i).value,b=$("scb"+i).value;
         if(a===""&&b==="")continue;
         if(a===""||b===""||![Number(a),Number(b)].every(n=>Number.isInteger(n)&&n>=0&&n<=99))return alert("Fill both scores with 0 to 99");
-        out.push([list[i].join("-"),{a:Number(a),b:Number(b)}]);
+        const v={a:Number(a),b:Number(b)},sub=Number($("scp"+i).value);
+        if(sub){if(used.has(sub))return alert("The same substitute cannot play two duels");used.add(sub);v.sub=sub}
+        out.push([list[i].join("-"),v]);
       }
       if(!out.length)return alert("Enter at least one score");
       if(!confirm("Submit "+out.length+" score(s)? You cannot change them later."))return;
@@ -1068,7 +1110,7 @@ window.deselectPlayer=function(){
         (score[i]=score[i]||[0,0])[el.dataset.s]=v;
       }
       const live=all().find(x=>x.id===id);
-      live.pairs.forEach((p,i)=>{if(!score[i]&&live.score?.[i])dropClaims(live,p.join("-"))});
+      live.pairs.forEach((p,i)=>{if(!score[i]&&live.score?.[i])dropClaims(live,i)});
       live.score=score;auto();
       box.style.display="none";persist();msg("Score saved");
     };
@@ -1197,7 +1239,7 @@ window.deselectPlayer=function(){
         '<b class="lu-vs">'+(g?g[0]+"-"+g[1]:"VS")+'</b>'+face(b?.photo,b?.name,b?.pos,keySide[i]===1?"🔑":"")+'<span>'+esc(b?.name||"—")+'</span></div>';
     };
     const played=(m.score||[]).filter(Boolean).length;
-    view.innerHTML='<div class="lu"><button class="btn secondary" onclick="closeLineup()">← BACK</button> <button class="btn" onclick="matchCard(\''+m.id+'\')">COPY LINEUP TEXT</button>'+
+    view.innerHTML='<div class="lu"><button class="btn secondary" onclick="closeLineup()">← BACK</button> <button class="btn" onclick="matchCard(\''+m.id+'\')">COPY LINEUP TEXT</button>'+((session.role==="admin"||(session.role==="owner"&&(m.a===session.team||m.b===session.team)))&&!full(m)?' <button class="btn green" onclick="subSwap(\''+m.id+'\')">SUB / SWAP</button>':"")+
       '<div class="lu-top"><div>'+logo(A)+'<small>'+tn(m.a)+'</small><small style="color:var(--cyan)">HOME</small></div><div><small>'+esc(m.date||m.label)+'</small><b class="lu-score">'+wins(m,0)+' - '+wins(m,1)+'</b><small>'+(full(m)?"✅ FINISHED":played+' of '+m.pairs.length+' played')+'</small></div><div>'+logo(B)+'<small>'+tn(m.b)+'</small><small>AWAY</small></div></div>'+
       '<h4>Captain 💎</h4><div class="lu-row"><span class="r">'+esc(A?.owner||"—")+'</span>'+face(captain(A),A?.owner,"","C")+'<b class="lu-vs">|</b>'+face(captain(B),B?.owner,"","C")+'<span>'+esc(B?.owner||"—")+'</span></div>'+
       [["Star ⭐",[0,1]],["Mid Night 🌙",[2,3,4]],["Non Star",[5,6]]].map(([n,idx])=>'<h4>'+n+'</h4>'+idx.map(row).join("")).join("")+'</div>';
@@ -1211,6 +1253,54 @@ window.deselectPlayer=function(){
   },true);
   const redraw=render;
   render=function(){redraw();if(open)showLineup()};
+  // lineup e substitute ba jayga odol-bodol
+  window.subSwap=function(id){
+    const m=all().find(x=>x.id===id),admin=session.role==="admin";
+    if(!m||!m.pairs?.length||full(m))return;
+    const own=m.a===session.team?0:m.b===session.team?1:-1;
+    if(!admin&&(session.role!=="owner"||own<0))return;
+    const css="width:100%;padding:8px;background:#0b0819;color:var(--txt);border:1px solid var(--line);font:inherit";
+    box.innerHTML='<div class="card" style="width:100%;max-width:460px;padding:20px"><h3>SUB / SWAP</h3>'+
+      '<div class="field"><label>TEAM</label><select id="swT" style="'+css+'">'+[m.a,m.b].map((t,i)=>admin||i===own?'<option value="'+i+'">'+tn(t)+'</option>':"").join("")+'</select></div>'+
+      '<div class="field"><label>PLAYER IN LINEUP</label><select id="swOut" style="'+css+'"></select></div>'+
+      '<div class="field"><label>REPLACE OR SWAP WITH</label><select id="swIn" style="'+css+'"></select></div>'+
+      '<button class="btn" id="swGo">CONFIRM</button> <button class="btn secondary" id="dNo">CANCEL</button></div>';
+    box.style.display="flex";
+    const name=pid=>esc(db.players.find(p=>p.id===pid)?.name||"—");
+    const fill=()=>{
+      const side=Number($("swT").value),used=m.pairs.map(p=>p[side]),first=Number($("swOut").value||0);
+      if(!fill.side||fill.side!==String(side)){
+        $("swOut").innerHTML=used.map((pid,i)=>'<option value="'+i+'">'+(i+1)+". "+name(pid)+'</option>').join("");
+        fill.side=String(side);
+      }
+      const pos=Number($("swOut").value),bench=squad(side?m.b:m.a).filter(p=>!used.includes(p.id));
+      $("swIn").innerHTML=bench.map(p=>'<option value="'+p.id+'">SUB: '+esc(p.name)+'</option>').join("")+
+        used.map((pid,i)=>i===pos?"":'<option value="'+pid+'">SWAP: '+(i+1)+". "+name(pid)+'</option>').join("");
+    };
+    $("swT").onchange=$("swOut").onchange=fill;
+    fill();
+    $("dNo").onclick=()=>box.style.display="none";
+    $("swGo").onclick=async()=>{
+      const live=all().find(x=>x.id===id),side=Number($("swT").value),pos=Number($("swOut").value),inc=Number($("swIn").value);
+      if(!inc)return msg("No player to choose");
+      const other=live.pairs.findIndex(p=>p[side]===inc);
+      if(live.score?.[pos]||(other>=0&&live.score?.[other]))return msg("That duel already has a score");
+      const old=live.pairs[pos][side];
+      if(!admin){
+        if(side!==own||!confirm(other>=0?"Swap these players?":"Make this substitution?"))return;
+        const key=id+"/"+slug(teamBy(session.team)),cid="c"+Date.now(),value={from:old,to:inc,swap:other>=0};
+        $("swGo").disabled=true;
+        try{
+          if(window.liveMode)await firebase.database().ref("change/"+key+"/"+cid).set(value);
+          else{db.change=Object.assign({},db.change);db.change[key]=Object.assign({},db.change[key],{[cid]:value});persist()}
+        }catch(e){$("swGo").disabled=false;return alert("Could not change: "+(e.code||e.message))}
+        box.style.display="none";render();return msg(other>=0?"Players swapped":"Substitution done");
+      }
+      live.pairs[pos][side]=inc;
+      if(other>=0)live.pairs[other][side]=old;
+      box.style.display="none";persist();msg(other>=0?"Players swapped":"Substitution done");
+    };
+  };
   function standings(){
     const rows=db.teams.map(t=>({id:t.id,name:t.name,p:0,w:0,d:0,l:0,dw:0,dl:0,gf:0,ga:0,pts:0}));
     (db.fix?.league||[]).filter(full).forEach(m=>{
@@ -1236,7 +1326,9 @@ window.deselectPlayer=function(){
   render=function(){
     draw();
     watch();
+    applyChanges();
     applyScores();
+    applyChanges();
     const keep={};["q1","q2","q3","q4","f1","f2"].forEach(i=>keep[i]=$(i)?.value||"");
     const f=db.fix||{},admin=session.role==="admin";
     const league=f.league||[];
