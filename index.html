@@ -854,7 +854,7 @@ window.deselectPlayer=function(){
   window.drawMatch=function(id){
     if(!adminOnly())return;
     const m=all().find(x=>x.id===id);
-    if(full(m))return msg("This match is finished");
+    if(m.pairs?.length)return msg("Lineup is locked");
     const col=(side,tid)=>{
       const found=squadFor(m,teamBy(tid)),x=found?.x;
       const used=m.pairs?.length?m.pairs.map(p=>p[side]):(x?.players||[]);
@@ -866,9 +866,11 @@ window.deselectPlayer=function(){
     box.style.display="flex";
     $("dNo").onclick=()=>box.style.display="none";
     $("dGo").onclick=()=>{
+      if(all().find(z=>z.id===id)?.pairs?.length)return msg("Lineup is locked");
       const pick=s=>[...box.querySelectorAll('input[data-s="'+s+'"]:checked')].map(i=>Number(i.value));
       const A=pick(0),B=pick(1);
       if(A.length!==N||B.length!==N)return msg("Select exactly "+N+" players from each team");
+      if(!confirm("Draw now? The lineup will be locked and cannot be changed."))return;
       const x=shuffle(A),y=shuffle(B);
       const live=all().find(z=>z.id===id);
       dropClaims(live);live.pairs=x.map((p,i)=>[p,y[i]]);live.score=null;
@@ -1038,7 +1040,7 @@ window.deselectPlayer=function(){
     scoreBox(m)+
     (full(m)?'<div style="display:inline-block;background:var(--lime);color:#07060f;font-weight:700;border-radius:4px;padding:3px 10px;margin-bottom:8px">✅ FINISHED • '+(winner([m])?tn(winner([m]))+" WON":"DRAW")+'</div>':"")+
     (m.pairs||[]).map((p,i)=>'<div style="display:grid;grid-template-columns:1fr auto 1fr;gap:8px;padding:3px 0;border-top:1px solid var(--line)"><span style="text-align:right">'+pn(p[0])+'</span><b style="color:var(--gold)">'+(m.score?.[i]?m.score[i][0]+" - "+m.score[i][1]:i+1)+'</b><span>'+pn(p[1])+'</span></div>').join("")+
-    (session.role==="admin"&&!full(m)?'<button class="btn" style="margin-top:8px" onclick="drawMatch(\''+m.id+'\')">'+(m.pairs?.length?"REDRAW":"DRAW PLAYERS")+'</button>'+(m.pairs?.length?' <button class="btn green" style="margin-top:8px" onclick="scoreMatch(\''+m.id+'\')">ENTER SCORE</button>':""):"")+
+    (session.role==="admin"&&!full(m)?(m.pairs?.length?'<b style="color:var(--lime)">🔒 Lineup locked</b> <button class="btn green" style="margin-top:8px" onclick="scoreMatch(\''+m.id+'\')">ENTER SCORE</button>':'<button class="btn" style="margin-top:8px" onclick="drawMatch(\''+m.id+'\')">DRAW PLAYERS</button>'):"")+
     (session.role==="admin"&&full(m)?'<button class="btn secondary" style="margin-top:8px" onclick="scoreMatch(\''+m.id+'\')">EDIT SCORE</button>':"")+
     (m.pairs?.length?' <button class="btn" style="margin-top:8px" onclick="viewLineup(\''+m.id+'\')">LINEUP</button>':"")+
     (m.pairs?.length?' <button class="btn secondary" style="margin-top:8px" onclick="matchCard(\''+m.id+'\')">COPY LINEUP TEXT</button>':"")+
@@ -1195,7 +1197,7 @@ window.deselectPlayer=function(){
         '<b class="lu-vs">'+(g?g[0]+"-"+g[1]:"VS")+'</b>'+face(b?.photo,b?.name,b?.pos,keySide[i]===1?"🔑":"")+'<span>'+esc(b?.name||"—")+'</span></div>';
     };
     const played=(m.score||[]).filter(Boolean).length;
-    view.innerHTML='<div class="lu"><button class="btn secondary" onclick="closeLineup()">← BACK</button> <button class="btn" onclick="matchCard(\''+m.id+'\')">COPY LINEUP TEXT</button>'+(session.role==="admin"&&!full(m)?' <button class="btn green" onclick="subSwap(\''+m.id+'\')">SUB / SWAP</button>':"")+
+    view.innerHTML='<div class="lu"><button class="btn secondary" onclick="closeLineup()">← BACK</button> <button class="btn" onclick="matchCard(\''+m.id+'\')">COPY LINEUP TEXT</button>'+
       '<div class="lu-top"><div>'+logo(A)+'<small>'+tn(m.a)+'</small><small style="color:var(--cyan)">HOME</small></div><div><small>'+esc(m.date||m.label)+'</small><b class="lu-score">'+wins(m,0)+' - '+wins(m,1)+'</b><small>'+(full(m)?"✅ FINISHED":played+' of '+m.pairs.length+' played')+'</small></div><div>'+logo(B)+'<small>'+tn(m.b)+'</small><small>AWAY</small></div></div>'+
       '<h4>Captain 💎</h4><div class="lu-row"><span class="r">'+esc(A?.owner||"—")+'</span>'+face(captain(A),A?.owner,"","C")+'<b class="lu-vs">|</b>'+face(captain(B),B?.owner,"","C")+'<span>'+esc(B?.owner||"—")+'</span></div>'+
       [["Star ⭐",[0,1]],["Mid Night 🌙",[2,3,4]],["Non Star",[5,6]]].map(([n,idx])=>'<h4>'+n+'</h4>'+idx.map(row).join("")).join("")+'</div>';
@@ -1209,43 +1211,6 @@ window.deselectPlayer=function(){
   },true);
   const redraw=render;
   render=function(){redraw();if(open)showLineup()};
-  // lineup e substitute ba jayga odol-bodol
-  window.subSwap=function(id){
-    if(!adminOnly())return;
-    const m=all().find(x=>x.id===id);
-    if(!m||!m.pairs?.length||full(m))return;
-    const css="width:100%;padding:8px;background:#0b0819;color:var(--txt);border:1px solid var(--line);font:inherit";
-    box.innerHTML='<div class="card" style="width:100%;max-width:460px;padding:20px"><h3>SUB / SWAP</h3>'+
-      '<div class="field"><label>TEAM</label><select id="swT" style="'+css+'"><option value="0">'+tn(m.a)+'</option><option value="1">'+tn(m.b)+'</option></select></div>'+
-      '<div class="field"><label>PLAYER IN LINEUP</label><select id="swOut" style="'+css+'"></select></div>'+
-      '<div class="field"><label>REPLACE OR SWAP WITH</label><select id="swIn" style="'+css+'"></select></div>'+
-      '<button class="btn" id="swGo">CONFIRM</button> <button class="btn secondary" id="dNo">CANCEL</button></div>';
-    box.style.display="flex";
-    const name=pid=>esc(db.players.find(p=>p.id===pid)?.name||"—");
-    const fill=()=>{
-      const side=Number($("swT").value),used=m.pairs.map(p=>p[side]),first=Number($("swOut").value||0);
-      if(!fill.side||fill.side!==String(side)){
-        $("swOut").innerHTML=used.map((pid,i)=>'<option value="'+i+'">'+(i+1)+". "+name(pid)+'</option>').join("");
-        fill.side=String(side);
-      }
-      const pos=Number($("swOut").value),bench=squad(side?m.b:m.a).filter(p=>!used.includes(p.id));
-      $("swIn").innerHTML=bench.map(p=>'<option value="'+p.id+'">SUB: '+esc(p.name)+'</option>').join("")+
-        used.map((pid,i)=>i===pos?"":'<option value="'+pid+'">SWAP: '+(i+1)+". "+name(pid)+'</option>').join("");
-    };
-    $("swT").onchange=$("swOut").onchange=fill;
-    fill();
-    $("dNo").onclick=()=>box.style.display="none";
-    $("swGo").onclick=()=>{
-      const live=all().find(x=>x.id===id),side=Number($("swT").value),pos=Number($("swOut").value),inc=Number($("swIn").value);
-      if(!inc)return msg("No player to choose");
-      const other=live.pairs.findIndex(p=>p[side]===inc);
-      if(live.score?.[pos]||(other>=0&&live.score?.[other]))return msg("That duel already has a score");
-      const old=live.pairs[pos][side];
-      live.pairs[pos][side]=inc;
-      if(other>=0)live.pairs[other][side]=old;
-      box.style.display="none";persist();msg(other>=0?"Players swapped":"Substitution done");
-    };
-  };
   function standings(){
     const rows=db.teams.map(t=>({id:t.id,name:t.name,p:0,w:0,d:0,l:0,dw:0,dl:0,gf:0,ga:0,pts:0}));
     (db.fix?.league||[]).filter(full).forEach(m=>{
