@@ -815,10 +815,13 @@ window.deselectPlayer=function(){
     f.league=f.league.concat(secondLeg(f.league));f.semi=[];f.final=[];
     persist();msg("Second leg added");
   };
-  window.makeLeague=function(){
+  window.makeLeague=function(redraw){
     if(!adminOnly())return;
-    if(fx().league?.length)return msg("Fixture is locked");
-    if(!confirm("Generate the fixture? It will be locked and cannot be changed."))return;
+    if(fx().league?.length){
+      if(!redraw)return msg("Fixture is locked");
+      const played=all().filter(m=>(m.score||[]).some(Boolean)).length;
+      if(!confirm("Redraw the fixture? All matches, player draws, scores, semi-finals and final will be erased."+(played?" "+played+" match(es) already have scores!":"")))return;
+    }else if(!confirm("Generate the fixture? It will be locked. Only the admin can redraw it."))return;
     let ids=shuffle(db.teams.map(t=>t.id));
     if(ids.length%2)ids.push(0);
     const list=[],n=ids.length;
@@ -1112,7 +1115,7 @@ window.deselectPlayer=function(){
     const champ=winner(f.final||[]);
     const note=[1,2].map(k=>{const l=tie(f,k);if(!l.length||!l.every(full))return "";const w=winner(l);return "<div><b>Semi-final "+k+":</b> "+(w?tn(w)+" qualify for the final":"Level on duels and goals. Pick the finalist manually.")+"</div>"}).join("");
     page.innerHTML=(champ?'<div class="card" style="padding:24px;margin-bottom:16px;text-align:center"><h3>🏆 CHAMPION</h3><div style="font-size:40px;font-weight:700;color:var(--gold)">'+tn(champ)+'</div></div>':"")+table()+
-      section("LEAGUE STAGE","30 Matches • Double Round Robin (Home & Away) • Top 4 qualify",f.league,admin?'<div><button class="btn" style="margin-top:8px" onclick="matchSettings()">MATCH SETTINGS (DATE, TIME, REFEREE)</button> '+(f.league?.length?'<b style="color:var(--lime)">🔒 Fixture locked</b>':'<button class="btn green" style="margin-top:8px" onclick="makeLeague()">GENERATE RANDOM FIXTURE</button>')+(f.league?.length===15?' <button class="btn" style="margin-top:8px" onclick="addSecondLeg()">ADD SECOND LEG (KEEP SCORES)</button>':"")+'</div>':"")+
+      section("LEAGUE STAGE","30 Matches • Double Round Robin (Home & Away) • Top 4 qualify",f.league,admin?'<div><button class="btn" style="margin-top:8px" onclick="matchSettings()">MATCH SETTINGS (DATE, TIME, REFEREE)</button> '+(f.league?.length?'<b style="color:var(--lime)">🔒 Fixture locked</b> <button class="btn red" style="margin-top:8px" onclick="makeLeague(true)">REDRAW FIXTURE</button>':'<button class="btn green" style="margin-top:8px" onclick="makeLeague()">GENERATE RANDOM FIXTURE</button>')+(f.league?.length===15?' <button class="btn" style="margin-top:8px" onclick="addSecondLeg()">ADD SECOND LEG (KEEP SCORES)</button>':"")+'</div>':"")+
       section("SEMI-FINAL","2 Ties • 2 Legs Each • 4 Matches",f.semi,note+(admin&&!f.semi?.length?'<div>'+[1,2,3,4].map(i=>select("q"+i,keep["q"+i])).join("")+'<button class="btn" style="margin-top:6px" onclick="makeSemi()">CREATE SEMI-FINALS</button></div>':""))+
       section("🏆 GRAND FINAL","2 Teams • 1 Champion",f.final,admin&&!f.final?.length?'<div>'+[1,2].map(i=>select("f"+i,keep["f"+i])).join("")+'<button class="btn" style="margin-top:6px" onclick="makeFinal()">CREATE FINAL</button></div>':"");
   };
