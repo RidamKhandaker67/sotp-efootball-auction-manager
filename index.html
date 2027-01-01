@@ -1365,7 +1365,7 @@ window.deselectPlayer=function(){
       r.p++;r.f+=g[k];r.a+=g[1-k];r[g[k]>g[1-k]?"w":g[k]<g[1-k]?"l":"d"]++;
     }));
     return '<div class="item" style="justify-content:flex-start;align-items:flex-start;gap:14px">'+face(p.photo,p.name,"","")+
-      '<div><strong style="font-size:14px">'+esc(p.name)+'</strong><small>COBEG Rank: '+esc(p.pos)+'</small><small class="pid">User ID: '+esc(window.pinfo?.["p"+p.id]?.uid||db.info?.["p"+p.id]?.uid||"—")+' • Device: '+esc(window.pinfo?.["p"+p.id]?.device||db.info?.["p"+p.id]?.device||"—")+'</small><small>Team: '+(t?esc(t.name):"—")+'</small><small>'+(p.status==="sold"?"Sold • "+cash(p.bid):esc(p.status.toUpperCase())+" • Base "+cash(p.base))+'</small>'+
+      '<div><strong style="font-size:14px">'+esc(p.name)+'</strong><small>COBEG Rank: '+esc(p.pos)+'</small><small class="pid" style="white-space:pre-line">UID: '+esc(window.pinfo?.["p"+p.id]?.uid||db.info?.["p"+p.id]?.uid||"—")+'\nDevice: '+esc(window.pinfo?.["p"+p.id]?.device||db.info?.["p"+p.id]?.device||"—")+'</small><small>Team: '+(t?esc(t.name):"—")+'</small><small>'+(p.status==="sold"?"Sold • "+cash(p.bid):esc(p.status.toUpperCase())+" • Base "+cash(p.base))+'</small>'+
       '<small style="color:var(--cyan)">Played '+r.p+' • Won '+r.w+' • Draw '+r.d+' • Lost '+r.l+'</small><small style="color:var(--cyan)">Goals '+r.f+' • Conceded '+r.a+'</small></div></div>';
   }
   function playerPanel(host){
@@ -1595,6 +1595,259 @@ window.deselectPlayer=function(){
   };
   logos();
   setInterval(logos,1000);
+})();
+</script>
+<style>.filters{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}.filters input,.filters select{flex:1;min-width:130px}#idTeam{padding:9px;border-radius:6px;border:1px solid var(--line);background:var(--panel);color:var(--txt)}</style>
+<script>
+/* player user ID + device */
+(function(){
+  const css = document.createElement("style");
+  css.textContent = "#idPage input[type=text],#idPage input[type=search],#idPage textarea{width:100%;min-width:110px;padding:9px;border-radius:6px;border:1px solid var(--line);background:var(--panel);color:var(--txt);font:inherit}#activeExtra{white-space:pre-line;margin-top:10px;font-weight:700;color:var(--cyan)}";
+  document.head.appendChild(css);
+  const tab = document.createElement("button");
+  tab.className = "tab"; tab.dataset.page = "idPage"; tab.textContent = "ID & DEVICE";
+  $("tabs").appendChild(tab);
+  const page = document.createElement("section");
+  page.id = "idPage"; page.className = "page";
+  page.innerHTML = '<div class="card"><div class="filters"><input type="search" id="idSearch" placeholder="Search player"><select id="idTeam"></select></div><div class="tablewrap"><table><thead><tr><th>PLAYER</th><th>TEAM</th><th>USER ID</th><th>DEVICE</th><th></th></tr></thead><tbody id="idRows"></tbody></table></div></div>' +
+    '<div class="card" id="idBulk"><div class="field"><label>PASTE THE LIST: NAME, USER ID, DEVICE (ONE PLAYER PER LINE)</label><textarea id="idText" rows="6"></textarea></div><button class="btn">SAVE LIST</button></div>';
+  $("historyPage").after(page);
+  tab.addEventListener("click", () => {
+    document.querySelectorAll(".tab").forEach(x => x.classList.toggle("active", x === tab));
+    document.querySelectorAll(".page").forEach(x => x.classList.toggle("active", x === page));
+    draw(true);
+  });
+  const extra = document.createElement("div");
+  extra.id = "activeExtra";
+  $("activeMeta").after(extra);
+
+  let online = null, watching = false, drawn = "";
+  const editing = new Set(), drafts = {};
+  const warn = document.createElement("p");
+  warn.style.cssText = "color:var(--red);font-weight:700";
+  page.firstElementChild.prepend(warn);
+  const blocked = "Firebase is blocking ID and device. Publish the new firebase-rules.txt in Realtime Database > Rules, then log in as admin.";
+  const info = id => (online || db.info || {})["p" + id] || {uid: "", device: ""};
+  const admin = () => session.role === "admin";
+  const allowed = p => admin() || !!window.sotpCan?.("ids") || (session.role === "owner" && p.team === session.team && !window.sotpLocked);
+
+  async function store(p, uid, device){
+    const value = {uid: uid.trim().slice(0, 40), device: device.trim().slice(0, 60)};
+    if(window.liveMode){
+      await firebase.database().ref("info/p" + p.id).set(value);
+    } else {
+      if(!allowed(p)) throw new Error("offline");
+      db.info = Object.assign({}, db.info, {["p" + p.id]: value}); persist();
+    }
+  }
+
+  function draw(force){
+    if(!session.role) return;
+    $("idBulk").style.display = admin() ? "" : "none";
+    const q = $("idSearch").value.trim().toLowerCase();
+    const pick = $("idTeam"), names = ["All teams", ...db.teams.map(t => t.name)];
+    if([...pick.options].map(o => o.text).join() !== names.join()){
+      const keep = pick.value;
+      pick.replaceChildren(new Option("All teams", ""), ...db.teams.map(t => new Option(t.name, t.id)));
+      pick.value = db.teams.some(t => String(t.id) === keep) ? keep : "";
+    }
+    const list = db.players.filter(p => p.name.toLowerCase().includes(q) && (!pick.value || String(p.team) === pick.value));
+    const key = JSON.stringify([window.sotpLocked, window.sotpCan?.("ids"), session.role, session.team, q, pick.value, [...editing], list.map(p => [p.id, p.name, p.team, info(p.id)])]);
+    if(!force && (key === drawn || $("idRows").contains(document.activeElement))) return;
+    drawn = key;
+    $("idRows").replaceChildren(...list.map(p => {
+      const row = document.createElement("tr"), value = info(p.id), can = allowed(p);
+      // saved rows stay locked until UPDATE is clicked
+      const edit = can && (editing.has(p.id) || !(value.uid || value.device));
+      const cell = child => { const td = document.createElement("td"); td.append(child); row.append(td); };
+      const field = text => {
+        if(!edit) return text || "—";
+        const input = document.createElement("input");
+        input.type = "text";
+        const id = p.id + "|" + (row.cells.length === 2 ? "uid" : "device");
+        input.value = drafts[id] ?? text;
+        input.maxLength = row.cells.length === 2 ? 40 : 60;
+        input.oninput = () => drafts[id] = input.value;
+        return input;
+      };
+      const uid = field(value.uid), device = field(value.device);
+      cell(p.name); cell(teamBy(p.team)?.name || "—"); cell(uid); cell(device);
+      const button = document.createElement("button");
+      button.className = "btn " + (edit ? "green" : "secondary"); button.textContent = edit ? "SAVE" : "UPDATE";
+      button.onclick = async () => {
+        if(!edit){ editing.add(p.id); return draw(true); }
+        try { await store(p, uid.value, device.value); editing.delete(p.id); delete drafts[p.id + "|uid"]; delete drafts[p.id + "|device"]; warn.textContent = ""; msg("Saved: " + p.name); draw(true); }
+        catch(e) {
+          console.error(e);
+          if(/permission/i.test(e.code || e.message)) warn.textContent = blocked;
+          msg("Could not save: " + (e.code || e.message));
+        }
+      };
+      cell(can ? button : "");
+      return row;
+    }));
+  }
+  $("idSearch").oninput = () => draw(true);
+  $("idTeam").onchange = () => draw(true);
+  page.querySelector("#idBulk button").onclick = async () => {
+    if(!admin()) return;
+    const failed = [];
+    let saved = 0;
+    for(const line of $("idText").value.split("\n").filter(l => l.trim())){
+      const [name, uid = "", device = ""] = line.split(line.includes("\t") ? "\t" : ",").map(x => x.trim());
+      const p = db.players.find(x => x.name.toLowerCase() === name.toLowerCase());
+      if(!p){ failed.push(line); continue; }
+      try { await store(p, uid, device); saved++; } catch(e) { failed.push(line); }
+    }
+    $("idText").value = failed.join("\n");
+    msg(saved + " saved" + (failed.length ? ", " + failed.length + " not saved (left in the box)" : ""));
+    draw(true);
+  };
+
+  setInterval(() => {
+    if(!watching && window.firebase && firebase.apps.length){
+      watching = true;
+      firebase.database().ref("info").on("value", s => { online = s.val() || {}; warn.textContent = ""; if(session.role === "admin") db.info = online; }, () => warn.textContent = blocked);
+    }
+    if(!session.role){ drawn = ""; return; }
+    const p = current(), v = p && info(p.id);
+    const line = v && (v.uid || v.device) ? "UID: " + (v.uid || "—") + "\nDevice: " + (v.device || "—") : "";
+    if(extra.textContent !== line) extra.textContent = line;
+    if(page.classList.contains("active")) draw(false);
+  }, 500);
+})();
+
+/* referee login, referee access, ID lock */
+(function(){
+  let perms = {}, locked = false, sent = "";
+  const slug = n => n.toLowerCase().replace(/[^a-z0-9]/g,"");
+  const ref = () => session.role === "referee";
+  window.sotpCan = k => ref() && perms[k] === true;
+
+  $("loginRole").add(new Option("Referee", "referee"));
+
+  const setting = document.createElement("div");
+  setting.className = "card adminOnly hidden";
+  const list = [["ids","Edit player User ID and device"],["lock","Lock / unlock ID and device"],["score","Match draw and score"],["auction","Auction control (select, sold, unsold)"]];
+  setting.innerHTML = '<div class="head"><h3>REFEREE ACCESS</h3></div><div class="field"><label>REFEREE NAME</label><input id="refName"></div>' +
+    list.map(([k,t]) => `<label style="display:block;padding:7px 0"><input type="checkbox" data-k="${k}"> ${t}</label>`).join("") +
+    '<button class="btn">SAVE ACCESS</button>';
+  document.querySelector("#settingsPage .layout").appendChild(setting);
+
+  const lockBtn = document.createElement("button");
+  const note = document.createElement("p");
+  lockBtn.style.marginBottom = "10px";
+  document.querySelector("#idPage .card").prepend(note, lockBtn);
+
+  const panel = document.createElement("div");
+  panel.className = "card";
+  $("auctionPage").before(panel);
+
+  function show(){
+    lockBtn.className = "btn " + (locked ? "green" : "red");
+    lockBtn.textContent = locked ? "🔓 UNLOCK ID & DEVICE" : "🔒 LOCK ID & DEVICE";
+    lockBtn.style.display = session.role === "admin" || sotpCan("lock") ? "" : "none";
+    note.textContent = locked ? "🔒 Locked: team owners cannot edit." : "Unlocked: team owners can update any time.";
+    panel.style.display = ref() ? "" : "none";
+    if(!ref()) return;
+    const allowed = list.filter(([k]) => perms[k]).map(x => x[1]);
+    panel.textContent = "Referee: " + (perms.name || "—") + " • Access: " + (allowed.join(", ") || "view only");
+    $("roleLabel").textContent = "REFEREE";
+    $("adminAuctionActions").classList.toggle("hidden", !perms.auction);
+  }
+
+  function addMatches(){
+    const page = $("fixPage");
+    page?.querySelector("#refMatches")?.remove();
+    if(!page || !sotpCan("score")) return;
+    const f = db.fix || {};
+    const rows = [...(f.league||[]), ...(f.semi||[]), ...(f.final||[])].map(m =>
+      `<div class="item"><span>${esc(m.label)}: ${esc(teamBy(m.a)?.name)} vs ${esc(teamBy(m.b)?.name)}</span><button class="btn" onclick="${m.pairs?.length ? "scoreMatch" : "drawMatch"}('${m.id}')">${m.pairs?.length ? "SCORE" : "DRAW"}</button></div>`).join("");
+    page.insertAdjacentHTML("afterbegin", `<div class="card" id="refMatches"><div class="head"><h3>REFEREE: MATCHES</h3></div><div class="list">${rows || "No fixtures yet."}</div></div>`);
+  }
+
+  // ID and device inside PLAYER DETAILS cards
+  function details(info){
+    document.querySelectorAll("#detailPage .item strong, #publicFix .item strong").forEach(el => {
+      const p = db.players.find(x => x.name === el.textContent);
+      if(!p || !el.parentNode.textContent.includes("COBEG Rank")) return;
+      let line = el.parentNode.querySelector(".pid");
+      if(!line){ line = document.createElement("small"); line.className = "pid"; line.style.whiteSpace = "pre-line"; el.parentNode.appendChild(line); }
+      const v = info["p" + p.id] || {};
+      const text = "UID: " + (v.uid || "—") + "\nDevice: " + (v.device || "—");
+      if(line.textContent !== text) line.textContent = text;
+    });
+  }
+
+  // live.js loads late, so hook in only after it is ready
+  const wait = setInterval(() => {
+    if(!window.liveMode || !window.firebase || !firebase.apps.length) return;
+    clearInterval(wait);
+    const data = firebase.database();
+    let info = {};
+    data.ref("info").on("value", s => info = s.val() || {});
+    data.ref("lock").on("value", s => { locked = window.sotpLocked = s.val() === true; show(); });
+    data.ref("perms").on("value", s => {
+      perms = s.val() || {};
+      $("refName").value = perms.name || "";
+      setting.querySelectorAll("[data-k]").forEach(c => c.checked = !!perms[c.dataset.k]);
+      if(session.role) render();
+    });
+
+    // run an admin action for a referee, then redraw as referee
+    const act = (fn, a) => {
+      session.role = "admin";
+      try { return fn(...a); }
+      finally { session.role = "referee"; render(); }
+    };
+    const guard = (name, k) => {
+      const old = window[name];
+      window[name] = (...a) => sotpCan(k) ? act(old, a) : old(...a);
+    };
+    ["selectPlayer","sellPlayer","markUnsold","deselectPlayer","adjustBid"].forEach(n => guard(n, "auction"));
+    ["scoreMatch","drawMatch"].forEach(n => guard(n, "score"));
+    const save = persist;
+    persist = () => sotpCan("score") || sotpCan("auction") ? act(save, []) : save();
+
+    const draw = render;
+    render = function(){ draw(); if(session.role){ show(); addMatches(); } };
+
+    const enter = login;
+    login = async function(){
+      if($("loginRole").value !== "referee") return enter();
+      try { await firebase.auth().signInWithEmailAndPassword("referee@sotp.app", $("loginPin").value); }
+      catch(e) { return msg("Incorrect password"); }
+      session = {role: "referee", team: null};
+      $("loginView").classList.add("hidden");
+      $("appView").classList.remove("hidden");
+      $("adminTools").classList.add("hidden");
+      document.querySelectorAll(".adminOnly").forEach(e => e.classList.add("hidden"));
+      $("bidPanel").classList.add("hidden");
+      $("loginPin").value = "";
+      render();
+    };
+
+    lockBtn.onclick = () => data.ref("lock").set(!locked).catch(() => msg("Publish the new Firebase rules"));
+    setting.querySelector("button").onclick = () => {
+      if(session.role !== "admin") return;
+      const value = {name: $("refName").value.trim().slice(0, 60)};
+      setting.querySelectorAll("[data-k]").forEach(c => value[c.dataset.k] = c.checked);
+      db.ms = Object.assign({}, db.ms, {ref: value.name});
+      persist();
+      data.ref("perms").set(value).then(() => msg("Referee access saved")).catch(() => msg("Publish the new Firebase rules"));
+    };
+
+    setInterval(() => {
+      details(info);
+      if(session.role !== "admin") return;
+      // which team may edit which player, used by the database rules
+      const owners = {};
+      db.players.forEach(p => { const t = teamBy(p.team); if(t) owners["p" + p.id] = slug(t.name); });
+      const key = JSON.stringify(owners);
+      if(key !== sent){ sent = key; data.ref("owners").set(owners).catch(() => sent = ""); }
+    }, 1000);
+    show();
+  }, 100);
 })();
 </script>
 </body></html>
