@@ -96,10 +96,10 @@ updateLoginTeams();
     persist();msg(p.name+" is back in the auction list");
   };
   window.resetTrial=function(){
-    if(!adminOnly()||!confirm("All bids, sold/unsold results and history will be cleared. Players will stay. Continue?"))return;
+    if(!adminOnly()||!confirm("All bids, sold/unsold results, history, FIXTURES and match scores will be cleared. Players will stay. Continue?"))return;
     db.players.forEach(p=>{p.status="available";p.team=null;p.bidTeam=null;p.bid=BASE});
     db.teams.forEach(t=>{t.spent=0;t.players=[]});
-    db.history=[];db.active=null;
+    db.history=[];db.active=null;delete db.fix;
     persist();msg("Auction has been reset");
   };
   window.bulkAdd=function(){
@@ -706,6 +706,7 @@ window.deselectPlayer=function(){
   card.innerHTML='<div class="head"><h3>PLAYER MANAGEMENT</h3></div>'+
     field("trPlayer","TRANSFER: PLAYER")+field("trTeam","TO TEAM")+'<button class="btn" id="trBtn">TRANSFER</button><hr style="border-color:var(--line);margin:20px 0">'+
     field("exA","EXCHANGE: FIRST PLAYER")+field("exB","SECOND PLAYER")+'<button class="btn" id="exBtn">EXCHANGE</button><hr style="border-color:var(--line);margin:20px 0">'+
+    field("adP","ADD AVAILABLE PLAYER TO A TEAM")+field("adT","TEAM")+'<div class="field"><label>PRICE</label><input id="adPrice" type="number" min="0" value="1000"></div><button class="btn green" id="adBtn">ADD TO TEAM</button><hr style="border-color:var(--line);margin:20px 0">'+
     field("delP","DELETE PLAYER")+'<button class="btn red" id="delBtn">DELETE PLAYER</button>';
   document.querySelector("#settingsPage .layout").appendChild(card);
   const find=id=>db.players.find(p=>p.id===Number($(id).value));
@@ -739,6 +740,18 @@ window.deselectPlayer=function(){
     log("EXCHANGE",a.name+" / "+b.name,ta.name+" ⇄ "+tb.name,a.bid);
     persist();msg("Players exchanged");
   };
+  $("adBtn").onclick=()=>{
+    if(!adminOnly())return;
+    const p=find("adP"),t=teamBy(Number($("adT").value)),price=Number($("adPrice").value);
+    if(!p||p.status==="sold"||!t)return msg("Select an available player and a team");
+    if($("adPrice").value===""||!Number.isInteger(price)||price<0)return msg("Enter a valid price");
+    if(t.players.length>=10)return msg(t.name+" already has 10 players");
+    if(left(t)<price)return msg(t.name+" does not have enough budget");
+    if(!confirm("Add "+p.name+" to "+t.name+" for "+price+"?"))return;
+    if(db.active===p.id)db.active=null;
+    p.status="sold";p.bid=price;give(p,t);log("SIGNED",p.name,"Added to "+t.name,price);
+    persist();msg("Player added to team");
+  };
   $("delBtn").onclick=()=>{
     if(!adminOnly())return;
     const p=find("delP");
@@ -761,7 +774,7 @@ window.deselectPlayer=function(){
     const owned=db.players.filter(sold);
     const name=p=>p.name+(sold(p)?" • "+teamBy(p.team).name:"");
     options("trPlayer",owned,name);options("exA",owned,name);options("exB",owned,name);
-    options("delP",db.players,name);options("trTeam",db.teams,t=>t.name);
+    options("delP",db.players,name);options("adP",db.players.filter(p=>p.status!=="sold"),p=>p.name+" • "+p.pos);options("adT",db.teams,t=>t.name+" ("+t.players.length+"/10)");options("trTeam",db.teams,t=>t.name);
   };
   render();
 })();
@@ -803,7 +816,8 @@ window.deselectPlayer=function(){
   };
   window.makeLeague=function(){
     if(!adminOnly())return;
-    if(fx().league?.length&&!confirm("Replace the current league fixture and its draws?"))return;
+    if(fx().league?.length)return msg("Fixture is locked");
+    if(!confirm("Generate the fixture? It will be locked and cannot be changed."))return;
     let ids=shuffle(db.teams.map(t=>t.id));
     if(ids.length%2)ids.push(0);
     const list=[],n=ids.length;
@@ -815,6 +829,7 @@ window.deselectPlayer=function(){
   };
   window.makeSemi=function(){
     if(!adminOnly())return;
+    if(fx().semi?.length)return msg("Semi-finals are locked");
     const t=[1,2,3,4].map(i=>Number($("q"+i).value));
     if(t.some(x=>!x)||new Set(t).size<4)return msg("Select 4 different teams");
     const list=[];
@@ -823,6 +838,7 @@ window.deselectPlayer=function(){
   };
   window.makeFinal=function(){
     if(!adminOnly())return;
+    if(fx().final?.length)return msg("Final is locked");
     const a=Number($("f1").value),b=Number($("f2").value);
     if(!a||!b||a===b)return msg("Select 2 different teams");
     fx().final=[match(a,b,"Grand Final")];persist();msg("Final created");
@@ -904,7 +920,8 @@ window.deselectPlayer=function(){
       const t=standings().slice(0,4).map(r=>r.id),list=[];
       if(t.length<4)return;
       [[t[0],t[3],1],[t[1],t[2],2]].forEach(([a,b,k])=>list.push(match(a,b,"Semi-final "+k+" • Leg 1"),match(b,a,"Semi-final "+k+" • Leg 2")));
-      f.semi=list;f.final=[];
+      const teams=l=>(l||[]).map(m=>m.a+"-"+m.b).join();
+      if(teams(list)!==teams(f.semi)){f.semi=list;f.final=[]}
     }
     const x=winner(tie(f,1)),y=winner(tie(f,2));
     if(x&&y&&!played(f.final)&&!(f.final?.[0]?.a===x&&f.final[0].b===y))f.final=[match(x,y,"Grand Final")];
@@ -1057,9 +1074,9 @@ window.deselectPlayer=function(){
     const champ=winner(f.final||[]);
     const note=[1,2].map(k=>{const l=tie(f,k);if(!l.length||!l.every(full))return "";const w=winner(l);return "<div><b>Semi-final "+k+":</b> "+(w?tn(w)+" qualify for the final":"Level on duels and goals. Pick the finalist manually.")+"</div>"}).join("");
     page.innerHTML=(champ?'<div class="card" style="padding:24px;margin-bottom:16px;text-align:center"><h3>🏆 CHAMPION</h3><div style="font-size:40px;font-weight:700;color:var(--gold)">'+tn(champ)+'</div></div>':"")+table()+
-      section("LEAGUE STAGE","30 Matches • Double Round Robin (Home & Away) • Top 4 qualify",f.league,admin?'<div><button class="btn" style="margin-top:8px" onclick="matchSettings()">MATCH SETTINGS (DATE, TIME, REFEREE)</button> <button class="btn green" style="margin-top:8px" onclick="makeLeague()">GENERATE RANDOM FIXTURE</button>'+(f.league?.length===15?' <button class="btn" style="margin-top:8px" onclick="addSecondLeg()">ADD SECOND LEG (KEEP SCORES)</button>':"")+'</div>':"")+
-      section("SEMI-FINAL","2 Ties • 2 Legs Each • 4 Matches",f.semi,note+(admin?'<div>'+[1,2,3,4].map(i=>select("q"+i,keep["q"+i])).join("")+'<button class="btn" style="margin-top:6px" onclick="makeSemi()">CREATE SEMI-FINALS</button></div>':""))+
-      section("🏆 GRAND FINAL","2 Teams • 1 Champion",f.final,admin?'<div>'+[1,2].map(i=>select("f"+i,keep["f"+i])).join("")+'<button class="btn" style="margin-top:6px" onclick="makeFinal()">CREATE FINAL</button></div>':"");
+      section("LEAGUE STAGE","30 Matches • Double Round Robin (Home & Away) • Top 4 qualify",f.league,admin?'<div><button class="btn" style="margin-top:8px" onclick="matchSettings()">MATCH SETTINGS (DATE, TIME, REFEREE)</button> '+(f.league?.length?'<b style="color:var(--lime)">🔒 Fixture locked</b>':'<button class="btn green" style="margin-top:8px" onclick="makeLeague()">GENERATE RANDOM FIXTURE</button>')+(f.league?.length===15?' <button class="btn" style="margin-top:8px" onclick="addSecondLeg()">ADD SECOND LEG (KEEP SCORES)</button>':"")+'</div>':"")+
+      section("SEMI-FINAL","2 Ties • 2 Legs Each • 4 Matches",f.semi,note+(admin&&!f.semi?.length?'<div>'+[1,2,3,4].map(i=>select("q"+i,keep["q"+i])).join("")+'<button class="btn" style="margin-top:6px" onclick="makeSemi()">CREATE SEMI-FINALS</button></div>':""))+
+      section("🏆 GRAND FINAL","2 Teams • 1 Champion",f.final,admin&&!f.final?.length?'<div>'+[1,2].map(i=>select("f"+i,keep["f"+i])).join("")+'<button class="btn" style="margin-top:6px" onclick="makeFinal()">CREATE FINAL</button></div>':"");
   };
   render();
 })();
