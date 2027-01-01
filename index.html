@@ -847,7 +847,7 @@ window.deselectPlayer=function(){
     (m.pairs||[]).map((p,i)=>'<div style="display:grid;grid-template-columns:1fr auto 1fr;gap:8px;padding:3px 0;border-top:1px solid var(--line)"><span style="text-align:right">'+pn(p[0])+'</span><b style="color:var(--gold)">'+(m.score?.[i]?m.score[i][0]+" - "+m.score[i][1]:i+1)+'</b><span>'+pn(p[1])+'</span></div>').join("")+
     (session.role==="admin"?'<button class="btn" style="margin-top:8px" onclick="drawMatch(\''+m.id+'\')">'+(m.pairs?.length?"REDRAW":"DRAW PLAYERS")+'</button>'+(m.pairs?.length?' <button class="btn green" style="margin-top:8px" onclick="scoreMatch(\''+m.id+'\')">ENTER SCORE</button>':""):"")+
     (m.pairs?.length?' <button class="btn" style="margin-top:8px" onclick="viewLineup(\''+m.id+'\')">LINEUP</button>':"")+
-    (m.pairs?.length?' <button class="btn secondary" style="margin-top:8px" onclick="matchCard(\''+m.id+'\')">MATCH CARD</button>':"")+
+    (m.pairs?.length?' <button class="btn secondary" style="margin-top:8px" onclick="matchCard(\''+m.id+'\')">COPY LINEUP TEXT</button>':"")+
     (m.score?'<div style="margin-top:8px;font-weight:700;color:var(--cyan)">RESULT (duels won): '+wins(m,0)+' - '+wins(m,1)+'</div>':"")+'</div>';
   const wins=(m,s)=>(m.score||[]).filter(g=>g&&g[s]>g[1-s]).length;
   const full=m=>!!m.score&&m.score.length===m.pairs?.length&&m.score.every(Boolean);
@@ -894,46 +894,49 @@ window.deselectPlayer=function(){
     const x=winner(tie(f,1)),y=winner(tie(f,2));
     if(x&&y&&!played(f.final)&&!(f.final?.[0]?.a===x&&f.final[0].b===y))f.final=[match(x,y,"Grand Final")];
   }
-  const sessions=[["𝗦𝘁𝗮𝗿",[0,1],"10:20pm-10:30pm"],["𝗠𝗶𝗱𝗻𝗶𝗴𝗵𝘁",[2,3,4],"11:20pm-11:30pm"],["𝗡𝗼𝗻-𝗦𝘁𝗮𝗿",[5,6],"1:00am-1:10am"]];
+  const sessions=[["𝗦𝘁𝗮𝗿",[0,1],"10:20pm-10:30pm"],["𝗠𝗶𝗱𝗻𝗶𝗴𝗵𝘁",[2,3,4],"11:20pm-11:30pm"],["𝗡𝗼𝗻-𝗦𝘁𝗮𝗿",[5,6],"12:20am-12:30am"]];
+  const fancy=n=>String(n).toUpperCase().replace(/[A-Z]/g,c=>String.fromCodePoint(0x1D400+c.charCodeAt(0)-65));
+  const short=n=>{const w=String(n).toUpperCase().split(/\s+/);const t=w.length>1?w.map(x=>x[0]).join(""):w[0].slice(0,3);return t.replace(/[A-Z]/g,c=>String.fromCodePoint(0x1F170+c.charCodeAt(0)-65))};
   const keySide=[0,1,0,1,1,0,1];
   const plain=(list,id)=>list.find(x=>x.id===id)?.name||"—";
-  function cardText(m,date,ref){
+  function cardText(m,date,ref,date2,asst){
     const A=teamBy(m.a),B=teamBy(m.b);
-    const lines=["SOTP BID TOURNAMENT SEASON 4","",plain(db.teams,m.a)+" ( Home ) ⚒️ "+plain(db.teams,m.b),""];
+    const lines=["SOTP BID TOURNAMENT SEASON 4","",fancy(plain(db.teams,m.a))+" ⚒️ "+fancy(plain(db.teams,m.b)),""];
     sessions.forEach(([name,idx,time])=>{
-      lines.push(name+": "+(date||"Date")+" | Response "+time,"");
+      lines.push(name+": "+((idx[0]===5?date2:date)||"Date")+" | Response "+time,"");
       idx.forEach(i=>{
         const p=m.pairs[i],g=m.score?.[i];
         if(!p)return;
-        lines.push(plain(db.players,p[0])+(keySide[i]===0?" 🔑":"")+" "+(g?g[0]:0)+" 🆚 "+(g?g[1]:0)+" "+plain(db.players,p[1])+(keySide[i]===1?" 🔑":""));
+        lines.push(plain(db.players,p[0])+(keySide[i]===0?" 🔑":"")+(g?" "+g[0]:i<5?" 0":"")+" 🆚 "+(g?g[1]+" ":i<5?"0 ":"")+plain(db.players,p[1])+(keySide[i]===1?" 🔑":""));
       });
       lines.push("");
     });
     const left=m.pairs.length-(m.score||[]).filter(Boolean).length, two=n=>String(n).padStart(2,"0");
     lines.push("𝗠𝗮𝘁𝗰𝗵 𝗥𝗲𝗺𝗮𝗶𝗻𝗶𝗻𝗴: "+two(left),
-      "𝗪𝗜𝗡𝗦: "+plain(db.teams,m.a)+" "+two(wins(m,0))+" | "+plain(db.teams,m.b)+" "+two(wins(m,1)),
+      "𝗪𝗜𝗡𝗦: "+short(plain(db.teams,m.a))+" "+two(wins(m,0))+" | "+short(plain(db.teams,m.b))+" "+two(wins(m,1)),
       "𝗖𝗮𝗽𝘁𝗮𝗶𝗻: "+(A?.owner||"—")+" & "+(B?.owner||"—"),
-      "𝗥𝗲𝗳𝗲𝗿𝗲𝗲: "+(ref||"Name"));
+      "𝗥𝗲𝗳𝗲𝗿𝗲𝗲: "+(ref||"Name"),
+      "𝗔𝘀𝘀𝗶𝘀𝘁𝗮𝗻𝘁: "+(asst||"Names"));
     return lines.join("\n");
   }
   window.matchCard=function(id){
     const m=all().find(x=>x.id===id),admin=session.role==="admin";
     const css="width:100%;padding:8px;background:#0b0819;color:var(--txt);border:1px solid var(--line);font:inherit";
     box.innerHTML='<div class="card" style="width:100%;max-width:560px;max-height:90vh;overflow:auto;padding:20px"><h3>MATCH CARD</h3>'+
-      (admin?'<div class="field"><label>DATE</label><input id="mDate" style="'+css+'"></div><div class="field"><label>REFEREE</label><input id="mRef" style="'+css+'"></div>':"")+
-      '<textarea id="mText" readonly rows="18" style="'+css+';margin:10px 0"></textarea><button class="btn" id="mCopy">COPY</button> <button class="btn secondary" id="mClose">CLOSE</button></div>';
+      (admin?'<div class="field"><label>DATE (STAR & MIDNIGHT)</label><input id="mDate" style="'+css+'"></div><div class="field"><label>NON-STAR DATE</label><input id="mDate2" style="'+css+'"></div><div class="field"><label>REFEREE</label><input id="mRef" style="'+css+'"></div><div class="field"><label>ASSISTANT</label><input id="mAsst" style="'+css+'"></div>':"")+
+      '<textarea id="mText" rows="18" style="'+css+';margin:10px 0"></textarea><button class="btn" id="mCopy">COPY</button> <button class="btn secondary" id="mClose">CLOSE</button></div>';
     box.style.display="flex";
-    const show=()=>$("mText").value=cardText(m,admin?$("mDate").value.trim():m.date,admin?$("mRef").value.trim():m.ref);
-    if(admin){
-      $("mDate").value=m.date||"";$("mRef").value=m.ref||"";
-      $("mDate").oninput=$("mRef").oninput=show;
-    }
+    const F=[["mDate","date"],["mDate2","date2"],["mRef","ref"],["mAsst","asst"]];
+    const val=(el,k)=>admin?$(el).value.trim():m[k];
+    const show=()=>$("mText").value=cardText(m,val("mDate","date"),val("mRef","ref"),val("mDate2","date2"),val("mAsst","asst"));
+    if(admin)F.forEach(([el,k])=>{$(el).value=m[k]||"";$(el).oninput=show});
     show();
     const keep=()=>{
       const live=all().find(x=>x.id===id);
       if(!admin||!live)return;
-      const d=$("mDate").value.trim(),r=$("mRef").value.trim();
-      if(d!==(live.date||"")||r!==(live.ref||"")){live.date=d;live.ref=r;persist()}
+      let changed=false;
+      F.forEach(([el,k])=>{const v=$(el).value.trim();if(v!==(live[k]||"")){live[k]=v;changed=true}});
+      if(changed)persist();
     };
     $("mCopy").onclick=()=>{
       keep();
@@ -961,7 +964,7 @@ window.deselectPlayer=function(){
         '<b class="lu-vs">'+(g?g[0]+"-"+g[1]:"VS")+'</b>'+face(b?.photo,b?.name,b?.pos,keySide[i]===1?"🔑":"")+'<span>'+esc(b?.name||"—")+'</span></div>';
     };
     const played=(m.score||[]).filter(Boolean).length;
-    view.innerHTML='<div class="lu"><button class="btn secondary" onclick="closeLineup()">← BACK</button>'+
+    view.innerHTML='<div class="lu"><button class="btn secondary" onclick="closeLineup()">← BACK</button> <button class="btn" onclick="matchCard(\''+m.id+'\')">COPY LINEUP TEXT</button>'+
       '<div class="lu-top"><div>'+logo(A)+'<small>'+tn(m.a)+'</small></div><div><small>'+esc(m.date||m.label)+'</small><b class="lu-score">'+wins(m,0)+' - '+wins(m,1)+'</b><small>'+played+' of '+m.pairs.length+' played</small></div><div>'+logo(B)+'<small>'+tn(m.b)+'</small></div></div>'+
       '<h4>Captain 💎</h4><div class="lu-row"><span class="r">'+esc(A?.owner||"—")+'</span>'+face(captain(A),A?.owner,"","C")+'<b class="lu-vs">|</b>'+face(captain(B),B?.owner,"","C")+'<span>'+esc(B?.owner||"—")+'</span></div>'+
       [["Star ⭐",[0,1]],["Mid Night 🌙",[2,3,4]],["Non Star",[5,6]]].map(([n,idx])=>'<h4>'+n+'</h4>'+idx.map(row).join("")).join("")+'</div>';
