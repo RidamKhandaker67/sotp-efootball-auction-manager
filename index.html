@@ -856,6 +856,7 @@ window.deselectPlayer=function(){
   };
 
   const card=m=>'<div class="item" style="display:block"><small>'+esc(m.label)+'</small><div style="font-size:18px;font-weight:700;margin:6px 0">'+tn(m.a)+' <small style="color:var(--cyan)">(HOME)</small> <span style="color:var(--red)">VS</span> '+tn(m.b)+' <small style="color:var(--muted)">(AWAY)</small></div>'+
+    schedule(m)+
     (full(m)?'<div style="display:inline-block;background:var(--lime);color:#07060f;font-weight:700;border-radius:4px;padding:3px 10px;margin-bottom:8px">✅ FINISHED • '+(winner([m])?tn(winner([m]))+" WON":"DRAW")+'</div>':"")+
     (m.pairs||[]).map((p,i)=>'<div style="display:grid;grid-template-columns:1fr auto 1fr;gap:8px;padding:3px 0;border-top:1px solid var(--line)"><span style="text-align:right">'+pn(p[0])+'</span><b style="color:var(--gold)">'+(m.score?.[i]?m.score[i][0]+" - "+m.score[i][1]:i+1)+'</b><span>'+pn(p[1])+'</span></div>').join("")+
     (session.role==="admin"&&!full(m)?'<button class="btn" style="margin-top:8px" onclick="drawMatch(\''+m.id+'\')">'+(m.pairs?.length?"REDRAW":"DRAW PLAYERS")+'</button>'+(m.pairs?.length?' <button class="btn green" style="margin-top:8px" onclick="scoreMatch(\''+m.id+'\')">ENTER SCORE</button>':""):"")+
@@ -913,10 +914,42 @@ window.deselectPlayer=function(){
   const short=n=>{const w=String(n).toUpperCase().split(/\s+/);const t=w.length>1?w.map(x=>x[0]).join(""):w[0].slice(0,3);return t.replace(/[A-Z]/g,c=>String.fromCodePoint(0x1F170+c.charCodeAt(0)-65))};
   const keySide=[0,1,0,1,1,0,1];
   const plain=(list,id)=>list.find(x=>x.id===id)?.name||"—";
+  // ekbar save kora date, time, referee, assistant
+  const ms=()=>db.ms||{};
+  const timeOf=k=>(ms().times||[])[k]||sessions[k][2];
+  const autoDate=(m,plus)=>{
+    const day=/^Matchday (\d+)/.exec(m.label),start=ms().start;
+    if(!day||!start)return "";
+    const d=new Date(start+"T00:00:00Z");d.setUTCDate(d.getUTCDate()+Number(day[1])-1+plus);
+    return d.toLocaleDateString("en-US",{month:"short",day:"numeric",timeZone:"UTC"});
+  };
+  const dates=m=>[m.date||autoDate(m,0),m.date2||autoDate(m,1)];
+  const schedule=m=>{
+    const d=dates(m);
+    return '<div style="font-size:12px;color:var(--muted);margin-bottom:8px">'+sessions.map(([n],k)=>'<div>'+n+': '+esc(d[k===2?1:0]||"Date")+' | Response '+esc(timeOf(k))+'</div>').join("")+'</div>';
+  };
+  window.matchSettings=function(){
+    if(!adminOnly())return;
+    const css="width:100%;padding:8px;background:#0b0819;color:var(--txt);border:1px solid var(--line);font:inherit";
+    const F=[["start","MATCHDAY 1 DATE","date",ms().start],["t0","STAR TIME","text",timeOf(0)],["t1","MIDNIGHT TIME","text",timeOf(1)],["t2","NON-STAR TIME","text",timeOf(2)],["ref","REFEREE","text",ms().ref],["asst","ASSISTANT","text",ms().asst]];
+    box.innerHTML='<div class="card" style="width:100%;max-width:460px;max-height:90vh;overflow:auto;padding:20px"><h3>MATCH SETTINGS</h3>'+
+      F.map(f=>'<div class="field"><label>'+f[1]+'</label><input id="ms_'+f[0]+'" type="'+f[2]+'" style="'+css+'"></div>').join("")+
+      '<button class="btn" id="msSave">SAVE</button> <button class="btn secondary" id="msNo">CANCEL</button></div>';
+    F.forEach(f=>$("ms_"+f[0]).value=f[3]||"");
+    box.style.display="flex";
+    $("msNo").onclick=()=>box.style.display="none";
+    $("msSave").onclick=()=>{
+      const v=id=>$("ms_"+id).value.trim();
+      db.ms={start:v("start"),times:[v("t0"),v("t1"),v("t2")],ref:v("ref"),asst:v("asst")};
+      box.style.display="none";persist();msg("Match settings saved");
+    };
+  };
   function cardText(m,date,ref,date2,asst){
+    date=date||autoDate(m,0);date2=date2||autoDate(m,1);ref=ref||ms().ref;asst=asst||ms().asst;
     const A=teamBy(m.a),B=teamBy(m.b);
     const lines=["SOTP BID TOURNAMENT SEASON 4","",fancy(plain(db.teams,m.a))+" ( Home ) ⚒️ "+fancy(plain(db.teams,m.b))+" ( Away )",""];
-    sessions.forEach(([name,idx,time])=>{
+    sessions.forEach(([name,idx],k)=>{
+      const time=timeOf(k);
       lines.push(name+": "+((idx[0]===5?date2:date)||"Date")+" | Response "+time,"");
       idx.forEach(i=>{
         const p=m.pairs[i],g=m.score?.[i];
@@ -943,7 +976,8 @@ window.deselectPlayer=function(){
     const F=[["mDate","date"],["mDate2","date2"],["mRef","ref"],["mAsst","asst"]];
     const val=(el,k)=>admin?$(el).value.trim():m[k];
     const show=()=>$("mText").value=cardText(m,val("mDate","date"),val("mRef","ref"),val("mDate2","date2"),val("mAsst","asst"));
-    if(admin)F.forEach(([el,k])=>{$(el).value=m[k]||"";$(el).oninput=show});
+    const def={date:autoDate(m,0),date2:autoDate(m,1),ref:ms().ref,asst:ms().asst};
+    if(admin)F.forEach(([el,k])=>{$(el).value=m[k]||"";$(el).placeholder=def[k]||"";$(el).oninput=show});
     show();
     const keep=()=>{
       const live=all().find(x=>x.id===id);
@@ -1023,7 +1057,7 @@ window.deselectPlayer=function(){
     const champ=winner(f.final||[]);
     const note=[1,2].map(k=>{const l=tie(f,k);if(!l.length||!l.every(full))return "";const w=winner(l);return "<div><b>Semi-final "+k+":</b> "+(w?tn(w)+" qualify for the final":"Level on duels and goals. Pick the finalist manually.")+"</div>"}).join("");
     page.innerHTML=(champ?'<div class="card" style="padding:24px;margin-bottom:16px;text-align:center"><h3>🏆 CHAMPION</h3><div style="font-size:40px;font-weight:700;color:var(--gold)">'+tn(champ)+'</div></div>':"")+table()+
-      section("LEAGUE STAGE","30 Matches • Double Round Robin (Home & Away) • Top 4 qualify",f.league,admin?'<div><button class="btn green" style="margin-top:8px" onclick="makeLeague()">GENERATE RANDOM FIXTURE</button>'+(f.league?.length===15?' <button class="btn" style="margin-top:8px" onclick="addSecondLeg()">ADD SECOND LEG (KEEP SCORES)</button>':"")+'</div>':"")+
+      section("LEAGUE STAGE","30 Matches • Double Round Robin (Home & Away) • Top 4 qualify",f.league,admin?'<div><button class="btn" style="margin-top:8px" onclick="matchSettings()">MATCH SETTINGS (DATE, TIME, REFEREE)</button> <button class="btn green" style="margin-top:8px" onclick="makeLeague()">GENERATE RANDOM FIXTURE</button>'+(f.league?.length===15?' <button class="btn" style="margin-top:8px" onclick="addSecondLeg()">ADD SECOND LEG (KEEP SCORES)</button>':"")+'</div>':"")+
       section("SEMI-FINAL","2 Ties • 2 Legs Each • 4 Matches",f.semi,note+(admin?'<div>'+[1,2,3,4].map(i=>select("q"+i,keep["q"+i])).join("")+'<button class="btn" style="margin-top:6px" onclick="makeSemi()">CREATE SEMI-FINALS</button></div>':""))+
       section("🏆 GRAND FINAL","2 Teams • 1 Champion",f.final,admin?'<div>'+[1,2].map(i=>select("f"+i,keep["f"+i])).join("")+'<button class="btn" style="margin-top:6px" onclick="makeFinal()">CREATE FINAL</button></div>':"");
   };
