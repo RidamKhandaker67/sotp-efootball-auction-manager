@@ -1827,4 +1827,107 @@ window.deselectPlayer=function(){
   }, 100);
 })();
 </script>
+<script>
+// player stats + matchday score card
+(function(){
+  const tab=document.createElement("button");
+  tab.className="tab";tab.dataset.page="statPage";tab.textContent="STATS";
+  $("tabs").appendChild(tab);
+  const page=document.createElement("section");
+  page.id="statPage";page.className="page";
+  $("historyPage").after(page);
+  tab.onclick=()=>{
+    document.querySelectorAll(".tab").forEach(x=>x.classList.toggle("active",x===tab));
+    document.querySelectorAll(".page").forEach(x=>x.classList.toggle("active",x===page));
+  };
+  const pub=document.createElement("div");
+  pub.id="pubStats";pub.style.marginTop="20px";
+  ($("publicFix")||$("loginView")).after(pub);
+
+  const matches=()=>[...(db.fix?.league||[]),...(db.fix?.semi||[]),...(db.fix?.final||[])];
+  const full=m=>!!m.pairs?.length&&m.pairs.every((p,i)=>m.score?.[i]);
+  const player=id=>db.players.find(p=>p.id===id);
+  const pname=id=>player(id)?.name||"—";
+  const tname=id=>teamBy(id)?.name||"—";
+  const duels=m=>(m.pairs||[]).flatMap((p,i)=>{const g=m.score?.[i];return g?[{id:p[0],vs:p[1],f:g[0],a:g[1]},{id:p[1],vs:p[0],f:g[1],a:g[0]}]:[]});
+  const better=(x,y)=>(y.f-y.a)-(x.f-x.a)||y.f-x.f;
+  // MOTM: biggest winning margin in a finished match, then most goals
+  const motm=m=>full(m)?duels(m).filter(d=>d.f>d.a).sort(better)[0]:null;
+
+  function stats(){
+    const all={};
+    const row=id=>all[id]||(all[id]={id,p:0,w:0,g:0,cs:0,hat:0,dhat:0,motm:0,pts:0});
+    matches().forEach(m=>{
+      duels(m).forEach(d=>{
+        const r=row(d.id);
+        r.p++;r.g+=d.f;
+        if(d.f>d.a){r.w++;r.pts+=3}else if(d.f===d.a)r.pts++;
+        if(d.a===0){r.cs++;r.pts++}
+        if(d.f>=6)r.dhat++;else if(d.f>=3)r.hat++;
+        r.pts+=d.f;
+      });
+      const best=motm(m);
+      if(best){row(best.id).motm++;row(best.id).pts+=2}
+    });
+    return Object.values(all);
+  }
+  const box=(title,lines)=>'<div class="card" style="margin:0"><h3>'+title+'</h3>'+(lines.join("")||'<span class="muted">No data yet.</span>')+'</div>';
+  const line=(i,name,value)=>'<div class="item" style="margin-bottom:6px"><span>'+(i+1)+'. '+name+'</span><b style="color:var(--gold)">'+value+'</b></div>';
+  function html(){
+    const list=stats();
+    const top=(title,key)=>box(title,list.filter(r=>r[key]).sort((a,b)=>b[key]-a[key]||a.p-b.p).slice(0,5).map((r,i)=>line(i,esc(pname(r.id)),r[key])));
+    const single=matches().flatMap(duels).filter(d=>d.f>d.a).sort(better).slice(0,5);
+    const days={};
+    matches().forEach(m=>(days[m.label]=days[m.label]||[]).push(m));
+    const cards=Object.entries(days).filter(([,ms])=>ms.every(full)).map(([day])=>'<button class="btn" style="margin:4px" data-day="'+esc(day)+'">⬇ '+esc(day)+'</button>');
+    return '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;margin-bottom:12px">'+
+      top("⭐ TOP PERFORMANCE","pts")+
+      box("🔥 BEST INDIVIDUAL PERFORMANCE",single.map((d,i)=>line(i,esc(pname(d.id))+" vs "+esc(pname(d.vs)),d.f+"-"+d.a)))+
+      top("🏆 MOST WINS","w")+top("⚽ MOST GOALS","g")+top("🎖 MOST MOTM","motm")+top("🎩 MOST HAT-TRICKS","hat")+top("👑 MOST DOUBLE HAT-TRICKS","dhat")+top("🧤 MOST CLEAN SHEETS","cs")+
+      '</div><div class="card"><h3>MATCHDAY SCORE CARD</h3>'+(cards.join("")||'<span class="muted">Available when every match of a matchday is finished.</span>')+
+      '<p class="notice">Points: goal 1, win 3, draw 1, clean sheet 1, MOTM 2. Hat-trick: 3 to 5 goals. Double hat-trick: 6 or more.</p></div>';
+  }
+  function download(day){
+    const ms=matches().filter(m=>m.label===day);
+    const c=document.createElement("canvas"),W=1080;
+    c.width=W;c.height=180+ms.reduce((n,m)=>n+150+m.pairs.length*46,0);
+    const g=c.getContext("2d");
+    const text=(s,x,y,size,color,align="center",max=1000)=>{g.font="700 "+size+"px 'Chakra Petch',sans-serif";g.fillStyle=color;g.textAlign=align;g.fillText(s,x,y,max)};
+    g.fillStyle="#07060f";g.fillRect(0,0,W,c.height);
+    text(db.settings.name,W/2,70,40,"#22e4ff");
+    text(day+" • SCORE CARD",W/2,130,32,"#ffc83d");
+    let y=170;
+    ms.forEach(m=>{
+      const wins=s=>m.score.filter(x=>x[s]>x[1-s]).length,best=motm(m);
+      g.fillStyle="#1b1536";g.fillRect(30,y,1020,130+m.pairs.length*46);
+      text(tname(m.a),450,y+48,34,"#fff","right",400);
+      text(wins(0)+" - "+wins(1),W/2,y+48,38,"#c6ff3d");
+      text(tname(m.b),630,y+48,34,"#fff","left",400);
+      m.pairs.forEach((p,i)=>{
+        const ly=y+100+i*46;
+        text(pname(p[0]),460,ly,26,"#f3f0ff","right",400);
+        text(m.score[i][0]+" - "+m.score[i][1],W/2,ly,28,"#ffc83d");
+        text(pname(p[1]),620,ly,26,"#f3f0ff","left",400);
+      });
+      text(best?"MOTM: "+pname(best.id):"MOTM: —",W/2,y+106+m.pairs.length*46,24,"#22e4ff");
+      y+=150+m.pairs.length*46;
+    });
+    c.toBlob(b=>{
+      const a=document.createElement("a");
+      a.href=URL.createObjectURL(b);a.download=day.replace(/[^a-z0-9]+/gi,"-")+"-scorecard.png";
+      document.body.appendChild(a);a.click();a.remove();
+      setTimeout(()=>URL.revokeObjectURL(a.href),5000);
+    });
+  }
+  [page,pub].forEach(el=>el.addEventListener("click",e=>{const b=e.target.closest("[data-day]");if(b)download(b.dataset.day)}));
+  let shown="";
+  function update(){
+    pub.style.display=$("appView").classList.contains("hidden")?"":"none";
+    const h=html();
+    if(h!==shown){shown=h;page.innerHTML=h;pub.innerHTML=h}
+  }
+  setInterval(update,1000);
+  update();
+})();
+</script>
 </body></html>
