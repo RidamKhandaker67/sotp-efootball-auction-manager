@@ -41,7 +41,7 @@
       const team = p && p.bidTeam ? teamBy(p.bidTeam) : null;
       const leader = team ? slug(team) : "";
       if(!leader) base.ref("bid").remove().catch(fail);
-      base.ref("auction").set({active: p ? p.id : 0, bid: p ? Number(p.bid) || 0 : 0, inc: Number(db.settings.increment) || 1000, leader, max}).catch(notSaved);
+      base.ref("auction").set({active: p ? p.id : 0, bid: p ? Number(p.bid) || 0 : 0, inc: Number(db.settings.increment) || 1000, leader, max, steps: {s500:500, s1000:1000, s5000:5000}}).catch(notSaved);
     } catch(e) { notSaved(e); }
   }
   persist = function(){
@@ -104,7 +104,7 @@
     if(step === 0 && p.bidTeam) return msg("Interest is closed, bid +500 or more");
     const amount = p.bid + step;
     if(amount > limit(t)) return msg("Max bid " + cash(Math.max(0, limit(t))));
-    base.ref("bid").set({player:p.id, team:slug(t), amount})
+    base.ref("bid").set({player:p.id, team:slug(t), amount, step:"s"+step})
       .then(() => msg("Bid " + cash(amount)))
       .catch(() => msg("Bid failed: not enough budget or someone bid first"));
   };
