@@ -1752,7 +1752,7 @@ window.deselectPlayer=function(){
     lockBtn.textContent = locked ? "🔓 UNLOCK ID & DEVICE" : "🔒 LOCK ID & DEVICE";
     lockBtn.style.display = (session.role === "admin" && !session.ref) || sotpCan("lock") ? "" : "none";
     note.textContent = locked ? "🔒 Locked: team owners cannot edit." : "Unlocked: team owners can update any time.";
-    const hide = session.ref ? ["#refAccess", ...list.filter(([k,,s]) => s && !perms[k]).map(x => x[2])].join(",") : "";
+    const hide = session.ref ? ["#refAccess", "[onclick='makeLeague(true)']", ...list.filter(([k,,s]) => s && !perms[k]).map(x => x[2])].join(",") : "";
     const css = hide ? hide + "{display:none!important}" : "";
     if(style.textContent !== css) style.textContent = css;
     if(session.ref) $("roleLabel").textContent = "REFEREE" + (perms.name ? " • " + perms.name : "");
@@ -1783,6 +1783,8 @@ window.deselectPlayer=function(){
     });
     const draw = render;
     render = function(){ draw(); if(session.role) show(); };
+    const league = window.makeLeague;
+    window.makeLeague = redraw => session.ref && redraw ? msg("Only the admin can redraw the fixture") : league(redraw);
     const out = logout;
     logout = function(){ out(); style.textContent = ""; };
     const enter = login;
