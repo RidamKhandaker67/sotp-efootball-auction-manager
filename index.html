@@ -1083,4 +1083,20 @@ window.deselectPlayer=function(){
 .lu-key{top:-5px;right:-6px;background:var(--gold);color:#17181d;border-radius:10px;padding:3px 5px}
 @media(max-width:560px){.lu-row{grid-template-columns:1fr 46px 32px 46px 1fr;gap:5px;font-size:12px}.lu-face{width:46px;height:46px}}
 </style>
+<script>
+// baire ba lineup er je kono jaygay tap korle close hobe
+(function(){
+  let down=null;
+  document.addEventListener("pointerdown",e=>down=e.target,true);
+  document.addEventListener("click",e=>{
+    const el=e.target;
+    if(down&&down!==el)return;
+    if(el.parentNode===document.body){
+      const close=el.querySelector("#edCancel,#dNo,#sNo,#msNo,#mClose");
+      if(close)return close.click();
+    }
+    if(el.closest("#lineup")&&!el.closest("button"))window.closeLineup();
+  });
+})();
+</script>
 </body></html>
