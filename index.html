@@ -1415,4 +1415,44 @@ window.deselectPlayer=function(){
   fill();
 })();
 </script>
+<script>
+// refresh dileo login ar tab thakbe, LOG OUT dile muche jabe
+(function(){
+  const get=k=>{try{return localStorage.getItem(k)}catch(e){return null}};
+  const set=(k,v)=>{try{v===null?localStorage.removeItem(k):localStorage.setItem(k,v)}catch(e){}};
+  let saved=null;try{saved=JSON.parse(get("sotp_session"))}catch(e){}
+  const tabName=get("sotp_tab");
+  document.addEventListener("click",e=>{const t=e.target.closest(".tab");if(t&&session.role)set("sotp_tab",t.dataset.page)});
+  const openTab=()=>{const t=tabName&&document.querySelector('.tab[data-page="'+tabName+'"]');if(t&&!t.classList.contains("hidden"))t.click()};
+  new MutationObserver(()=>{if(session.role)set("sotp_session",JSON.stringify(session))}).observe($("appView"),{attributes:true,attributeFilter:["class"]});
+  const out=logout;
+  logout=function(){set("sotp_session",null);set("sotp_tab",null);saved=null;out()};
+  if(!saved)return;
+  let tries=0;
+  const wait=setInterval(()=>{
+    if(++tries>75)return clearInterval(wait);
+    if(!window.liveMode||!window.firebase||!firebase.apps.length)return;
+    clearInterval(wait);
+    const auth=firebase.auth();
+    const stop=auth.onAuthStateChanged(async user=>{
+      setTimeout(()=>stop(),0);
+      if(!user||!saved||session.role)return;
+      await firebase.database().ref("state").once("value");
+      const team=saved.role==="owner"&&teamBy(saved.team);
+      const name=team?team.name.toLowerCase().replace(/[^a-z0-9]/g,""):saved.role;
+      if(user.email!==name+"@sotp.app")return;
+      $("loginRole").value=saved.role;
+      await updateLoginTeams();
+      if(team)$("loginTeam").value=team.id;
+      $("loginPin").value=saved.role==="admin"?"1234":"saved";
+      // Firebase e age thekei login ache, tai password abar lagbe na
+      const signIn=auth.signInWithEmailAndPassword;
+      auth.signInWithEmailAndPassword=async()=>user;
+      try{await login()}finally{auth.signInWithEmailAndPassword=signIn}
+      $("loginPin").value="";
+      openTab();
+    });
+  },200);
+})();
+</script>
 </body></html>
