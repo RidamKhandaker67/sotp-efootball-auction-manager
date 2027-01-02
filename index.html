@@ -2630,9 +2630,9 @@ body div[style*="position: fixed"]>.card{background:rgba(22,20,40,.95)}
 </script>
 <!-- FIXTURE box: SIGN IN button er moto shape o rong -->
 <style>
-body .fxr-name,body .away .fxr-name{background:linear-gradient(90deg,#4da3ff,#8b7bff);border-radius:4px;clip-path:polygon(11px 0,100% 0,100% calc(100% - 11px),calc(100% - 11px) 100%,0 100%,0 11px)}
-body .fxr-name b{color:#0b0a18}
-body .fxr-name span,body .away .fxr-name span{background:rgba(11,10,24,.6);color:#fff;border-radius:3px;clip-path:polygon(7px 0,100% 0,100% calc(100% - 7px),calc(100% - 7px) 100%,0 100%,0 7px)}
+body .fxr-name,body .away .fxr-name{background:linear-gradient(90deg,rgba(77,163,255,.45),rgba(139,123,255,.45));border-radius:4px;clip-path:polygon(11px 0,100% 0,100% calc(100% - 11px),calc(100% - 11px) 100%,0 100%,0 11px)}
+body .fxr-name b{color:#fff}
+body .fxr-name span,body .away .fxr-name span{background:rgba(11,10,24,.4);color:#fff;border-radius:3px;clip-path:polygon(7px 0,100% 0,100% calc(100% - 7px),calc(100% - 7px) 100%,0 100%,0 7px)}
 </style>
 <!-- DROPDOWN list: kalo, halka transparent -->
 <style>
@@ -2645,4 +2645,47 @@ select option{background-color:#0b0a14;color:#fff}
   #loginView select option:hover,#loginView select option:focus,#loginView select option:checked{background:rgba(139,123,255,.35)}
 }
 </style>
+<!-- Team Owners o Fixture: naam boro hater (capital) -->
+<style>
+#teamsPage,#fixPage,#publicFix,#logoShow,#logoSlide,#loginTeam{text-transform:uppercase}
+#teamsPage :is(button,select,option),#fixPage :is(button,select,option),#publicFix :is(button,select,option){text-transform:uppercase}
+</style>
+<!-- Score submit hole CONGRATULATIONS popup -->
+<style>
+#winPop{position:fixed;inset:0;z-index:9999;display:flex;align-items:center;justify-content:center;padding:20px;background:rgba(0,0,0,.65);text-align:center}
+#winPop>div{width:100%;max-width:460px;padding:30px 22px;border:1px solid #8b7bff;border-radius:16px;background:rgba(18,14,38,.9)}
+#winPop small{display:block;font-size:16px;letter-spacing:3px;color:#4da3ff;font-weight:800}
+#winPop b{display:block;margin:14px 0 20px;font-size:clamp(26px,7vw,40px);color:#ffce72;text-transform:uppercase;overflow-wrap:anywhere}
+</style>
+<script>
+(function(){
+  const seen=new Map(),queue=[];
+  function show(){
+    if(document.getElementById("winPop")||!queue.length)return;
+    const x=queue.shift(),el=document.createElement("div");el.id="winPop";
+    el.innerHTML='<div><div style="font-size:46px">🏆</div><small></small><b></b><button class="btn">OK</button></div>';
+    el.querySelector("small").textContent=x.title;
+    el.querySelector("b").textContent=x.name;
+    el.querySelector("button").onclick=()=>{el.remove();show()};
+    document.body.appendChild(el);
+    window.confetti&&confetti();
+  }
+  setInterval(()=>{
+    const f=db.fix||{};
+    [...(f.league||[]),...(f.semi||[]),...(f.final||[])].forEach(m=>{
+      const done=!!m.pairs?.length&&m.pairs.every((p,i)=>m.score?.[i]);
+      // age oshompurno chilo, ekhon shob score ache
+      if(done&&seen.get(m.id)===false){
+        const count=(s,goals)=>m.pairs.reduce((n,p,i)=>{const g=m.score[i];return n+(goals?g[s]:g[s]>g[1-s]?1:0)},0);
+        // duel joy, tarpor goal
+        const d=count(0)-count(1)||count(0,true)-count(1,true);
+        const name=id=>teamBy(id)?.name||"—";
+        queue.push(d?{title:"CONGRATULATIONS",name:name(d>0?m.a:m.b)}:{title:"MATCH DRAW",name:name(m.a)+" VS "+name(m.b)});
+        show();
+      }
+      seen.set(m.id,done);
+    });
+  },800);
+})();
+</script>
 </body></html>
