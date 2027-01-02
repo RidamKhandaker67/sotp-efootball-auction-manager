@@ -852,29 +852,77 @@ window.deselectPlayer=function(){
   const box=document.createElement("div");
   box.style.cssText="display:none;position:fixed;inset:0;background:rgba(0,0,0,.8);z-index:50;align-items:center;justify-content:center;padding:16px";
   document.body.appendChild(box);
+  // SQUAD ROLE: Star 2, Midnight 3, Non-Star 2, ar kar upor key thakbe
+  const ROLES=[["Star ⭐",2],["Midnight 🌙",3],["Non-Star",2]];
+  const roleAt=i=>i<2?0:i<5?1:2;
+  const keyNeed=side=>keySide.filter(k=>k===side).length; // home 4, away 3
+  function rolePicker(tid,side,cur){
+    const players=cur?.players||[];
+    const keys=cur?.keys||players.filter((p,i)=>keySide[i]===side);
+    const css="padding:6px;background:#0b0819;color:var(--txt);border:1px solid var(--line);font:inherit";
+    return '<div class="rp" data-side="'+side+'">'+squad(tid).map(p=>{
+      const i=players.indexOf(p.id),r=i<0?-1:roleAt(i);
+      return '<div data-p="'+p.id+'" style="display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px;align-items:center;padding:5px 0;border-top:1px solid var(--line)"><span>'+esc(p.name)+'</span>'+
+        '<select aria-label="Role of '+esc(p.name)+'" style="'+css+'"><option value="">Not playing</option>'+ROLES.map(([n],k)=>'<option value="'+k+'"'+(r===k?" selected":"")+'>'+n+'</option>').join("")+'</select>'+
+        '<label style="white-space:nowrap"><input type="checkbox" aria-label="Key for '+esc(p.name)+'"'+(r>=0&&keys.includes(p.id)?" checked":"")+'> 🔑</label></div>';
+    }).join("")+'<small class="rp-count" style="display:block;margin:8px 0"></small></div>';
+  }
+  function readPicker(el){
+    const groups=[[],[],[]],keys=[];
+    el.querySelectorAll("[data-p]").forEach(row=>{
+      const r=row.querySelector("select").value,key=row.querySelector("input");
+      key.disabled=r==="";
+      if(r===""){key.checked=false;return}
+      groups[r].push(Number(row.dataset.p));
+      if(key.checked)keys.push(Number(row.dataset.p));
+    });
+    const ok=groups.every((g,k)=>g.length===ROLES[k][1]);
+    el.querySelector(".rp-count").textContent=ROLES.map(([n,c],k)=>n+": "+groups[k].length+"/"+c).join("  •  ")+"  •  🔑 "+keys.length+"/"+keyNeed(Number(el.dataset.side));
+    return {groups,players:groups.flat(),keys,ok};
+  }
+  // sub hole key notun player er kache jay; swap hole player er shathei thake
+  function hasKey(m,i,k){
+    if(!m.keys)return keySide[i]===k;
+    const now=m.pairs.map(p=>p[k]),old=m.line[k];
+    const out=old.filter(x=>!now.includes(x)),inn=now.filter(x=>!old.includes(x));
+    if(inn.length){
+      out.forEach((x,n)=>{const at=m.keys[k].indexOf(x);if(at>=0&&inn[n])m.keys[k][at]=inn[n]});
+      m.line[k]=now;
+    }
+    return m.keys[k].includes(m.pairs[i][k]);
+  }
+
   window.drawMatch=function(id){
     if(!adminOnly())return;
     const m=all().find(x=>x.id===id);
     if(m.pairs?.length)return msg("Lineup is locked");
     const col=(side,tid)=>{
-      const found=squadFor(m,teamBy(tid)),x=found?.x;
-      const used=m.pairs?.length?m.pairs.map(p=>p[side]):(x?.players||[]);
-      return '<div><b>'+tn(tid)+'</b><small style="display:block">'+(found?(found.old?"↻ Previous squad":"✅ Submitted"):"⏳ Not submitted")+'</small>'+squad(tid).map((p,i)=>'<label style="display:block;padding:4px 0"><input type="checkbox" data-s="'+side+'" value="'+p.id+'" '+((used.length?used.includes(p.id):i<N)?"checked":"")+'> '+esc(p.name)+'</label>').join("")+'</div>';
+      const found=squadFor(m,teamBy(tid));
+      const cur=found?found.x:{players:squad(tid).slice(0,N).map(p=>p.id)};
+      return '<div style="margin-top:14px"><b>'+tn(tid)+(side?" (Away)":" (Home)")+'</b><small style="display:block">'+(found?(found.old?"↻ Previous squad":"✅ Submitted"):"⏳ Not submitted")+'</small>'+rolePicker(tid,side,cur)+'</div>';
     };
     if(m.score&&!confirm("Redraw will erase this match score. Continue?"))return;
     if(squad(m.a).length<N||squad(m.b).length<N)return msg("Both teams need at least "+N+" players");
-    box.innerHTML='<div class="card" style="width:100%;max-width:560px;max-height:90vh;overflow:auto;padding:20px"><h3>SELECT '+N+' PLAYERS PER TEAM</h3><div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:12px 0">'+col(0,m.a)+col(1,m.b)+'</div><button class="btn" id="dGo">RANDOM DRAW</button> <button class="btn secondary" id="dNo">CANCEL</button></div>';
+    box.innerHTML='<div class="card" style="width:100%;max-width:560px;max-height:90vh;overflow:auto;padding:20px"><h3>STAR, MIDNIGHT, NON-STAR AND KEY</h3>'+col(0,m.a)+col(1,m.b)+'<button class="btn" id="dGo">RANDOM DRAW</button> <button class="btn secondary" id="dNo">CANCEL</button></div>';
     box.style.display="flex";
+    const pickers=[...box.querySelectorAll(".rp")];
+    pickers.forEach(el=>{el.onchange=()=>readPicker(el);readPicker(el)});
     $("dNo").onclick=()=>box.style.display="none";
     $("dGo").onclick=()=>{
       if(all().find(z=>z.id===id)?.pairs?.length)return msg("Lineup is locked");
-      const pick=s=>[...box.querySelectorAll('input[data-s="'+s+'"]:checked')].map(i=>Number(i.value));
-      const A=pick(0),B=pick(1);
-      if(A.length!==N||B.length!==N)return msg("Select exactly "+N+" players from each team");
-      if(!confirm("Draw now? The lineup will be locked and cannot be changed."))return;
-      const x=shuffle(A),y=shuffle(B);
+      const [A,B]=pickers.map(readPicker);
+      if(!A.ok||!B.ok)return msg("Each team needs 2 Star, 3 Midnight and 2 Non-Star");
+      const odd=A.keys.length!==keyNeed(0)||B.keys.length!==keyNeed(1);
+      if(!confirm((odd?"Keys are not Home "+keyNeed(0)+" / Away "+keyNeed(1)+". ":"")+"Draw now? The lineup will be locked."))return;
+      // nijer role er vitore random; ek duel e ekta key rakhar cheshta
+      const pairs=ROLES.flatMap((r,k)=>{
+        const x=shuffle(A.groups[k]).sort((p,q)=>B.keys.length?A.keys.includes(q)-A.keys.includes(p):0);
+        const y=shuffle(B.groups[k]).sort((p,q)=>B.keys.includes(p)-B.keys.includes(q));
+        return shuffle(x.map((p,i)=>[p,y[i]]));
+      });
       const live=all().find(z=>z.id===id);
-      dropClaims(live);live.pairs=x.map((p,i)=>[p,y[i]]);live.score=null;
+      dropClaims(live);live.pairs=pairs;live.score=null;
+      live.keys=[A.keys,B.keys];live.line=[0,1].map(k=>pairs.map(p=>p[k]));
       box.style.display="none";persist();msg("Draw complete");
     };
   };
@@ -916,6 +964,7 @@ window.deselectPlayer=function(){
     return window.liveMode?got[key]:((db.lineup||{})[key]||null);
   };
   const names=x=>(x.players||[]).map(id=>pn(id)).join(", ");
+  const roleNames=x=>!x.keys?names(x):ROLES.map(([n],k)=>n+": "+(x.players||[]).filter((p,i)=>roleAt(i)===k).map(id=>pn(id)+(x.keys.includes(id)?" 🔑":"")).join(", ")).join("<br>");
   // notun squad na dile ager match er squad-i thakbe
   function squadFor(m,t){
     const own=sent(m.id,t);
@@ -1059,10 +1108,10 @@ window.deselectPlayer=function(){
       const t=teamBy(id);
       if(!t)return "";
       const x=sent(m.id,t);
-      if(x)return '<div style="margin:6px 0;color:var(--lime)">✅ '+esc(t.name)+' squad submitted 🔒<small>'+names(x)+'</small></div>';
+      if(x)return '<div style="margin:6px 0;color:var(--lime)">✅ '+esc(t.name)+' squad submitted 🔒<small style="display:block">'+roleNames(x)+'</small></div>';
       if(m.pairs?.length)return "";
       const prev=squadFor(m,t);
-      const kept=prev?'<div style="margin:6px 0;color:var(--cyan)">↻ '+esc(t.name)+': previous squad will be used<small>'+names(prev.x)+'</small></div>':"";
+      const kept=prev?'<div style="margin:6px 0;color:var(--cyan)">↻ '+esc(t.name)+': previous squad will be used<small style="display:block">'+roleNames(prev.x)+'</small></div>':"";
       if(admin)return kept||'<div style="margin:6px 0;color:var(--muted)">⏳ '+esc(t.name)+': squad not submitted yet</div>';
       if([...bad].some(x=>x.startsWith("lineup")))return '<div style="margin:6px 0;color:var(--red)">Squad submit is blocked. Admin must update the Firebase rules.</div>';
       return x===null?kept+'<button class="btn green" style="margin:6px 0" onclick="submitSquad(\''+m.id+'\')">'+(prev?"SUBMIT NEW SQUAD":"SUBMIT SQUAD")+'</button>':"";
@@ -1072,19 +1121,19 @@ window.deselectPlayer=function(){
     const m=all().find(x=>x.id===id),t=teamBy(session.team);
     if(session.role!=="owner"||!m||!t||(m.a!==t.id&&m.b!==t.id)||m.pairs?.length||sent(id,t))return;
     if(squad(t.id).length<N)return msg("Your team needs at least "+N+" players");
-    box.innerHTML='<div class="card" style="width:100%;max-width:460px;max-height:90vh;overflow:auto;padding:20px"><h3>'+tn(m.a)+' VS '+tn(m.b)+'</h3><small>'+esc(m.label)+' • Select '+N+' players. You cannot change them after submitting.</small><div style="margin:12px 0">'+
-      squad(t.id).map(p=>'<label style="display:block;padding:6px 0"><input type="checkbox" value="'+p.id+'"> '+esc(p.name)+'</label>').join("")+
-      '</div><b id="sqCount"></b><br><button class="btn green" id="sqGo">SUBMIT</button> <button class="btn secondary" id="dNo">CANCEL</button></div>';
+    const side=m.a===t.id?0:1;
+    box.innerHTML='<div class="card" style="width:100%;max-width:480px;max-height:90vh;overflow:auto;padding:20px"><h3>'+tn(m.a)+' VS '+tn(m.b)+'</h3><small>'+esc(m.label)+' • Choose 2 Star, 3 Midnight, 2 Non-Star and tick '+keyNeed(side)+' keys. You cannot change them after submitting.</small><div style="margin:12px 0">'+
+      rolePicker(t.id,side,null)+'</div><button class="btn green" id="sqGo">SUBMIT</button> <button class="btn secondary" id="dNo">CANCEL</button></div>';
     box.style.display="flex";
-    const picked=()=>[...box.querySelectorAll("input:checked")].map(i=>Number(i.value));
-    const count=()=>{const n=picked().length;$("sqCount").textContent=n+" / "+N+" selected";$("sqGo").disabled=n!==N};
-    box.querySelectorAll("input").forEach(i=>i.onchange=count);
+    const picker=box.querySelector(".rp");
+    const count=()=>{const v=readPicker(picker);$("sqGo").disabled=!v.ok||v.keys.length!==keyNeed(side)};
+    picker.onchange=count;
     count();
     $("dNo").onclick=()=>box.style.display="none";
     $("sqGo").onclick=async()=>{
-      const players=picked(),key=id+"/"+slug(t);
-      if(players.length!==N||!confirm("Submit this squad? You cannot change it later."))return;
-      const value={players,time:Date.now()};
+      const {players,keys,ok}=readPicker(picker),key=id+"/"+slug(t);
+      if(!ok||keys.length!==keyNeed(side)||!confirm("Submit this squad? You cannot change it later."))return;
+      const value={players,keys,time:Date.now()};
       $("sqGo").disabled=true;
       try{
         if(window.liveMode)await firebase.database().ref("lineup/"+key).set(value);
@@ -1325,7 +1374,7 @@ window.deselectPlayer=function(){
       idx.forEach(i=>{
         const p=m.pairs[i],g=m.score?.[i];
         if(!p)return;
-        lines.push(plain(db.players,p[0])+(keySide[i]===0?" 🔑":"")+(g?" "+g[0]:i<5?" 0":"")+" 🆚 "+(g?g[1]+" ":i<5?"0 ":"")+plain(db.players,p[1])+(keySide[i]===1?" 🔑":""));
+        lines.push(plain(db.players,p[0])+(hasKey(m,i,0)?" 🔑":"")+(g?" "+g[0]:i<5?" 0":"")+" 🆚 "+(g?g[1]+" ":i<5?"0 ":"")+plain(db.players,p[1])+(hasKey(m,i,1)?" 🔑":""));
       });
       lines.push("");
     });
@@ -1379,8 +1428,8 @@ window.deselectPlayer=function(){
     const row=(i)=>{
       if(!m.pairs[i])return "";
       const a=player(m.pairs[i][0]),b=player(m.pairs[i][1]),g=m.score?.[i];
-      return '<div class="lu-row"><span class="r">'+esc(a?.name||"—")+'</span>'+face(a?.photo,a?.name,a?.pos,keySide[i]===0?"🔑":"")+
-        '<b class="lu-vs">'+(g?g[0]+"-"+g[1]:"VS")+'</b>'+face(b?.photo,b?.name,b?.pos,keySide[i]===1?"🔑":"")+'<span>'+esc(b?.name||"—")+'</span></div>';
+      return '<div class="lu-row"><span class="r">'+esc(a?.name||"—")+'</span>'+face(a?.photo,a?.name,a?.pos,hasKey(m,i,0)?"🔑":"")+
+        '<b class="lu-vs">'+(g?g[0]+"-"+g[1]:"VS")+'</b>'+face(b?.photo,b?.name,b?.pos,hasKey(m,i,1)?"🔑":"")+'<span>'+esc(b?.name||"—")+'</span></div>';
     };
     const played=(m.score||[]).filter(Boolean).length;
     view.innerHTML='<div class="lu"><button class="btn secondary" onclick="closeLineup()">← BACK</button> <button class="btn" onclick="matchCard(\''+m.id+'\')">COPY LINEUP TEXT</button>'+(session.role==="owner"&&(m.a===session.team||m.b===session.team)&&pending(m,teamBy(session.team)).length?' <button class="btn green" onclick="submitScore(\''+m.id+'\')">SUBMIT SCORE</button>':"")+((session.role==="admin"||(session.role==="owner"&&(m.a===session.team||m.b===session.team)))&&!full(m)?' <button class="btn green" onclick="subSwap(\''+m.id+'\')">SUB / SWAP</button>':"")+
