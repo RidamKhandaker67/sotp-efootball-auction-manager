@@ -34,6 +34,8 @@ const $=id=>document.getElementById(id),cash=n=>Number(n).toLocaleString()+" coi
 function persist(){localStorage.setItem("ea_full_db",JSON.stringify(db));render()}
 function msg(s){let x=$("toast");x.textContent=s;x.classList.add("show");setTimeout(()=>x.classList.remove("show"),2200)}
 function teamBy(id){return db.teams.find(t=>t.id===id)}
+function isCap(id){const p=db.players.find(x=>x.id===id),t=p&&db.teams.find(t=>t.players.includes(id));return !!t&&(t.cap?t.cap===id:p.name.trim().toLowerCase()===String(t.owner).trim().toLowerCase())}
+const capMark=id=>isCap(id)?" Ⓒ":"";
 function current(){return db.players.find(p=>p.id===db.active&&p.status==="available")}
 function updateLoginTeams(){$("loginTeamField").classList.toggle("hidden",$("loginRole").value!=="owner");$("loginTeam").innerHTML=db.teams.map(t=>`<option value="${t.id}">${esc(t.name)}</option>`).join("")}
 function login(){let role=$("loginRole").value,pin=$("loginPin").value;if(role==="admin"){if(pin!=="1234")return msg("Incorrect admin PIN.");session={role:"admin",team:null}}else{let t=teamBy(Number($("loginTeam").value));if(!t||pin!==t.pin)return msg("Incorrect team owner PIN.");session={role:"owner",team:t.id}}$("loginView").classList.add("hidden");$("appView").classList.remove("hidden");$("roleLabel").textContent=role==="admin"?"ADMIN PANEL":"TEAM OWNER";$("adminTools").classList.toggle("hidden",role!=="admin");document.querySelectorAll(".adminOnly").forEach(e=>e.classList.toggle("hidden",role!=="admin"));$("adminAuctionActions").classList.toggle("hidden",role!=="admin");$("bidPanel").classList.toggle("hidden",role!=="admin");$("welcomeText").textContent=role==="admin"?"Manage teams, players, budgets and auction rounds.":`Welcome, ${teamBy(session.team).owner} • ${teamBy(session.team).name}`;if(role==="owner"){$("bidTeam").innerHTML=`<option value="${session.team}">${esc(teamBy(session.team).name)}</option>`;document.querySelectorAll(".tab[data-page='settingsPage']").forEach(e=>e.classList.add("hidden"))}render()}
@@ -45,7 +47,7 @@ $("availableList").innerHTML=db.players.filter(x=>x.status==="available").map(x=
 $("budgetGrid").innerHTML=db.teams.map(t=>`<div class="team"><div class="teamtop"><b>${esc(t.name)}</b><span class="cash">${cash(t.budget-t.spent)}</span></div><div class="bar"><i style="width:${Math.max(0,Math.min(100,(t.budget-t.spent)/t.budget*100))}%"></i></div><small>${esc(t.owner)} • ${t.players.length} signed</small></div>`).join("")||'<div class="empty">No teams created.</div>';
 $("bidTeam").innerHTML=(session.role==="owner"?db.teams.filter(t=>t.id===session.team):db.teams).map(t=>`<option value="${t.id}">${esc(t.name)} · ${cash(t.budget-t.spent)}</option>`).join("");
 $("playersTable").innerHTML=visiblePlayers.map(x=>{let tm=teamBy(x.team);return `<tr><td><b>${esc(x.name)}</b></td><td>${esc(x.game||"—")}</td><td>${x.pos}</td><td>${cash(x.base)}</td><td><span class="tag ${x.status==="unsold"?"red":x.status==="available"?"gray":""}">${x.status.toUpperCase()}</span></td><td>${tm?esc(tm.name):"—"}</td><td>${session.role==="admin"&&x.status!=="sold"?`<button class="btn secondary" onclick="deletePlayer(${x.id})">DELETE</button>`:"—"}</td></tr>`}).join("");
-$("teamDetails").innerHTML=db.teams.filter(t=>session.role==="admin"||t.id===session.team).map(t=>`<div class="item" style="display:block"><div class="teamtop"><div><strong>${esc(t.name)}</strong><small>${esc(t.owner)}</small></div><span class="cash">${cash(t.budget-t.spent)} left</span></div><div class="bar"><i style="width:${Math.max(0,Math.min(100,(t.budget-t.spent)/t.budget*100))}%"></i></div><small>Squad: ${t.players.length} player(s) • Spent: ${cash(t.spent)} / ${cash(t.budget)}</small><div style="margin-top:10px" class="list">${t.players.map(id=>db.players.find(q=>q.id===id)).filter(Boolean).map(q=>`<div class="item"><strong>${esc(q.name)}</strong><span class="tag">${cash(q.bid)}</span></div>`).join("")||'<span class="muted">No players purchased yet.</span>'}</div></div>`).join("");
+$("teamDetails").innerHTML=db.teams.filter(t=>session.role==="admin"||t.id===session.team).map(t=>`<div class="item" data-team="${t.id}" style="display:block"><div class="teamtop"><div><strong>${esc(t.name)}</strong><small>${esc(t.owner)}</small></div><span class="cash">${cash(t.budget-t.spent)} left</span></div><div class="bar"><i style="width:${Math.max(0,Math.min(100,(t.budget-t.spent)/t.budget*100))}%"></i></div><small>Squad: ${t.players.length} player(s) • Spent: ${cash(t.spent)} / ${cash(t.budget)}</small><div style="margin-top:10px" class="list">${t.players.map(id=>db.players.find(q=>q.id===id)).filter(Boolean).map(q=>`<div class="item"><strong>${esc(q.name)}</strong><span class="tag">${cash(q.bid)}</span></div>`).join("")||'<span class="muted">No players purchased yet.</span>'}</div></div>`).join("");
 $("historyList").innerHTML=db.history.map(h=>`<div class="item"><div><strong>${esc(h.player)}</strong><small>${esc(h.detail)} • ${new Date(h.time).toLocaleString()}</small></div><span class="tag ${h.type==="UNSOLD"?"red":h.type==="BID"?"gray":""}">${h.type==="SOLD"?cash(h.price):h.type}</span></div>`).join("")||'<div class="empty">No auction activity yet.</div>';
 if($("tournamentName"))$("tournamentName").value=db.settings.name;$("bidIncrement").value=db.settings.increment;
 }
@@ -178,7 +180,7 @@ document.getElementById("activePhoto").addEventListener("load",e=>{
   render=function(){
     draw();
     [...$("teamDetails").children].forEach((card,i)=>{
-      const t=db.teams[i];
+      const t=teamBy(Number(card.dataset.team));
       if(!t||!(session.role==="admin"||session.team===t.id))return;
       card.insertAdjacentHTML("beforeend",`<button class="btn" style="margin-top:10px" onclick="downloadSquad(${t.id})">DOWNLOAD IMAGE</button>`);
     });
@@ -188,6 +190,11 @@ document.getElementById("activePhoto").addEventListener("load",e=>{
     const i=new Image();i.crossOrigin="anonymous";i.onload=()=>ok(i);i.onerror=()=>ok(null);i.src=src;
     setTimeout(()=>ok(null),8000);
   });
+  window.capBadge=(g,x,y,r)=>{
+    g.save();g.beginPath();g.arc(x,y,r,0,Math.PI*2);g.fillStyle="#ffc83d";g.fill();
+    g.lineWidth=Math.max(2,r/8);g.strokeStyle="#fff";g.stroke();
+    g.fillStyle="#120a26";g.font="700 "+Math.round(r*1.35)+"px Arial,sans-serif";g.textAlign="center";g.textBaseline="middle";g.fillText("C",x,y+1);g.restore();
+  };
   window.downloadSquad=async function(id){
     const t=teamBy(id);
     const list=t.players.map(n=>db.players.find(p=>p.id===n)).filter(Boolean);
@@ -214,7 +221,8 @@ document.getElementById("activePhoto").addEventListener("load",e=>{
         else{sw=Math.min(W0,H0*90/104);sh=sw*104/90;sx=(W0-sw)/2;sy=(H0-sh)/2}
         g.drawImage(img,sx,sy,sw,sh,70,y+6,90,104);
       }else text("⚽",115,y+75,50,"#fff","center");
-      text((i+1)+". "+p.name,190,y+52,36,"#f3f0ff","left",620);
+      text((i+1)+". "+p.name,190,y+52,36,"#f3f0ff","left",600);
+      if(isCap(p.id))capBadge(g,190+Math.min(600,g.measureText((i+1)+". "+p.name).width)+32,y+40,20);
       text("COBEG Rank: "+p.pos,190,y+92,26,"#a59dc8");
       text(cash(p.bid),1010,y+70,36,"#c6ff3d","right");
     });
@@ -307,7 +315,7 @@ window.deselectPlayer=function(){
     draw();
     if(session.role!=="admin")return;
     [...$("teamDetails").children].forEach((card,i)=>{
-      const t=db.teams[i];
+      const t=teamBy(Number(card.dataset.team));
       if(t)card.insertAdjacentHTML("beforeend",` <button class="btn red" style="margin-top:10px" onclick="deleteTeam(${t.id})">DELETE TEAM</button>`);
     });
   };
@@ -406,7 +414,10 @@ window.deselectPlayer=function(){
       const logo=file?await shrink(file):null;
       if(name!==t.name&&!t.logo)t.logo=slug(t.name)+".png";
       if(logo)t.logo=logo;
+      if(owner!==t.owner)delete t.cap;
       t.name=name;t.owner=t.captain=owner;
+      const cp=db.players.find(p=>t.players.includes(p.id)&&p.name.trim().toLowerCase()===owner.toLowerCase());
+      if(cp)t.cap=cp.id;else delete t.cap;
       persist();updateLoginTeams();msg("Team updated");
     });
   };
@@ -429,7 +440,7 @@ window.deselectPlayer=function(){
     draw();
     if(session.role!=="admin")return;
     [...$("teamDetails").children].forEach((card,i)=>{
-      const t=db.teams[i];
+      const t=teamBy(Number(card.dataset.team));
       if(t)card.insertAdjacentHTML("beforeend",` <button class="btn secondary" style="margin-top:10px" onclick="editTeam(${t.id})">EDIT TEAM</button>`);
     });
     [...$("playersTable").rows].forEach((row,i)=>{
@@ -801,7 +812,7 @@ window.deselectPlayer=function(){
   const fx=()=>db.fix||(db.fix={league:[],semi:[],final:[]});
   const all=()=>{const f=db.fix||{};return [...(f.league||[]),...(f.semi||[]),...(f.final||[])]};
   const tn=id=>esc(teamBy(id)?.name||"—");
-  const pn=id=>esc(db.players.find(p=>p.id===id)?.name||"—");
+  const pn=id=>esc(db.players.find(p=>p.id===id)?.name||"—")+capMark(id);
   const match=(a,b,label)=>({id:label+"-"+a+"-"+b+"-"+Math.random().toString(36).slice(2,6),label,a,b,pairs:[]});
   const squad=id=>(teamBy(id)?.players||[]).map(n=>db.players.find(p=>p.id===n)).filter(Boolean);
 
@@ -1198,7 +1209,8 @@ window.deselectPlayer=function(){
       card(270,580,540,400,foil,grad(270,580,540,400,["#3a2609","#140c24"]),gold);
       text("★ MAN OF THE MATCH ★",W/2,620,30,gold,"center",480);
       photo(faces[star],420,650,240,240,p?.name);
-      text(p?.name||"—",W/2,925,44,white,"center",490);
+      text(p?.name||"—",W/2,925,44,white,"center",420);
+      if(p&&isCap(p.id))capBadge(g,W/2+Math.min(420,g.measureText(p.name).width)/2+30,925,20);
       text("GOALS "+m.score[Math.floor(star/2)][star%2],W/2,958,22,gold);
     }
     m.pairs.forEach((pair,i)=>{
@@ -1207,7 +1219,9 @@ window.deselectPlayer=function(){
         const p=player(pid),me=m.motm===pid,won=s[k]>s[1-k],col=me?gold:won?(k?pink:cyan):"#3b3266",x=k?590:40;
         card(x,y,450,108,col,grad(x,y,450,108,me?["#4a340c","#1c1230"]:["#1c1440","#0e0926"]),won||me?col:null);
         photo(faces[i*2+k],k?x+352:x+14,y+12,84,84,p?.name);
-        text((me?"★ ":"")+(p?.name||"—"),k?x+334:x+116,y+54,30,me?gold:won||s[k]===s[1-k]?white:dim,k?"right":"left",260);
+        const label=(me?"★ ":"")+(p?.name||"—"),cap=isCap(pid),mw=cap?220:260;
+        text(label,k?x+334:x+116,y+54,30,me?gold:won||s[k]===s[1-k]?white:dim,k?"right":"left",mw);
+        if(cap){const off=Math.min(mw,g.measureText(label).width)+22;capBadge(g,k?x+334-off:x+116+off,y+54,16)}
         text(s[k],k?568:512,y+54,50,won?col:s[k]===s[1-k]?white:dim);
       });
       g.save();g.translate(W/2,y+54);g.rotate(Math.PI/4);g.fillStyle=gold;g.fillRect(-5,-5,10,10);g.restore();
@@ -1374,7 +1388,7 @@ window.deselectPlayer=function(){
       idx.forEach(i=>{
         const p=m.pairs[i],g=m.score?.[i];
         if(!p)return;
-        lines.push(plain(db.players,p[0])+(hasKey(m,i,0)?" 🔑":"")+(g?" "+g[0]:i<5?" 0":"")+" 🆚 "+(g?g[1]+" ":i<5?"0 ":"")+plain(db.players,p[1])+(hasKey(m,i,1)?" 🔑":""));
+        lines.push(plain(db.players,p[0])+capMark(p[0])+(hasKey(m,i,0)?" 🔑":"")+(g?" "+g[0]:i<5?" 0":"")+" 🆚 "+(g?g[1]+" ":i<5?"0 ":"")+plain(db.players,p[1])+capMark(p[1])+(hasKey(m,i,1)?" 🔑":""));
       });
       lines.push("");
     });
@@ -1428,8 +1442,8 @@ window.deselectPlayer=function(){
     const row=(i)=>{
       if(!m.pairs[i])return "";
       const a=player(m.pairs[i][0]),b=player(m.pairs[i][1]),g=m.score?.[i];
-      return '<div class="lu-row"><span class="r">'+esc(a?.name||"—")+'</span>'+face(a?.photo,a?.name,a?.pos,hasKey(m,i,0)?"🔑":"")+
-        '<b class="lu-vs">'+(g?g[0]+"-"+g[1]:"VS")+'</b>'+face(b?.photo,b?.name,b?.pos,hasKey(m,i,1)?"🔑":"")+'<span>'+esc(b?.name||"—")+'</span></div>';
+      return '<div class="lu-row"><span class="r">'+esc(a?.name||"—")+capMark(a?.id)+'</span>'+face(a?.photo,a?.name,a?.pos,hasKey(m,i,0)?"🔑":"")+
+        '<b class="lu-vs">'+(g?g[0]+"-"+g[1]:"VS")+'</b>'+face(b?.photo,b?.name,b?.pos,hasKey(m,i,1)?"🔑":"")+'<span>'+esc(b?.name||"—")+capMark(b?.id)+'</span></div>';
     };
     const played=(m.score||[]).filter(Boolean).length;
     view.innerHTML='<div class="lu"><button class="btn secondary" onclick="closeLineup()">← BACK</button> <button class="btn" onclick="matchCard(\''+m.id+'\')">COPY LINEUP TEXT</button>'+(session.role==="owner"&&(m.a===session.team||m.b===session.team)&&pending(m,teamBy(session.team)).length?' <button class="btn green" onclick="submitScore(\''+m.id+'\')">SUBMIT SCORE</button>':"")+((session.role==="admin"||(session.role==="owner"&&(m.a===session.team||m.b===session.team)))&&!full(m)?' <button class="btn green" onclick="subSwap(\''+m.id+'\')">SUB / SWAP</button>':"")+
@@ -1527,7 +1541,7 @@ window.deselectPlayer=function(){
     const v=window.pinfo?.["p"+p.id]||db.info?.["p"+p.id]||{};
     const chip=(label,val)=>'<div class="pc-id"><span><small>'+label+'</small><b>'+esc(val||"Not added")+'</b></span>'+(val?'<button type="button" data-copy="'+esc(val)+'">Copy</button>':'')+'</div>';
     const cell=(label,n)=>'<span><b>'+n+'</b><small>'+label+'</small></span>';
-    return '<div class="pc"><div class="pc-top">'+face(p.photo,p.name,"","")+'<div><strong>'+esc(p.name)+'</strong><small>'+(t?esc(t.name):"No team")+' • Rank '+esc(p.pos)+'</small><em>'+(p.status==="sold"?"Sold "+cash(p.bid):esc(p.status.toUpperCase())+" • Base "+cash(p.base))+'</em></div></div>'+
+    return '<div class="pc"><div class="pc-top">'+face(p.photo,p.name,"","")+'<div><strong>'+esc(p.name)+capMark(p.id)+'</strong><small>'+(t?esc(t.name):"No team")+' • Rank '+esc(p.pos)+'</small><em>'+(p.status==="sold"?"Sold "+cash(p.bid):esc(p.status.toUpperCase())+" • Base "+cash(p.base))+'</em></div></div>'+
       chip("USER ID",v.uid)+chip("DEVICE",v.device)+
       '<div class="pc-stats">'+cell("Played",r.p)+cell("Won",r.w)+cell("Draw",r.d)+cell("Lost",r.l)+cell("Goals",r.f)+cell("Conceded",r.a)+'</div></div>';
   }
@@ -2472,7 +2486,7 @@ body #tabs .tab{white-space:nowrap}
   watch("availableList",el=>arrange(el,byName));
   watch("budgetGrid",el=>arrange(el,byName));
   watch("teamDetails",el=>{
-    el.querySelectorAll(":scope>.item>.list").forEach(l=>arrange(l,byName));
+    el.querySelectorAll(":scope>.item>.list").forEach(l=>arrange(l,(a,b)=>b.classList.contains("cap-row")-a.classList.contains("cap-row")||byName(a,b)));
     arrange(el,byName);
   });
   watch("loginTeam",()=>{});
@@ -2482,7 +2496,7 @@ body #tabs .tab{white-space:nowrap}
   if(dl)window.downloadSquad=function(id){
     const t=teamBy(id),old=t.players;
     const n=i=>db.players.find(p=>p.id===i)?.name||"";
-    t.players=[...old].sort((a,b)=>az(n(a),n(b)));
+    t.players=[...old].sort((a,b)=>isCap(b)-isCap(a)||az(n(a),n(b)));
     const result=dl(id);
     t.players=old;
     return result;
@@ -2737,4 +2751,90 @@ select option{background-color:#0b0a14;color:#fff}
   },800);
 })();
 </script>
+<script>
+// age auto add howa captain player gula muche dey
+(function(){
+  setInterval(()=>{
+    if(session.role!=="admin"||session.ref)return;
+    const ids=db.players.filter(p=>p.captain).map(p=>p.id);
+    if(!ids.length)return;
+    db.players=db.players.filter(p=>!ids.includes(p.id));
+    db.teams.forEach(t=>t.players=t.players.filter(id=>!ids.includes(id)));
+    if(ids.includes(db.active))db.active=null;
+    persist();
+  },1500);
+})();
+</script>
+<!-- AVAILABLE PLAYERS: list + search -->
+<style>
+body #availableList{flex-direction:column;overflow-x:hidden;overflow-y:auto;max-height:60vh;scroll-snap-type:none;padding-bottom:0}
+body #availableList .item{flex:none;flex-direction:row;text-align:left;padding:10px 12px;border-radius:8px}
+body #availableList .item>div{flex:1;min-width:0;overflow-wrap:anywhere}
+body #availableList .item:hover{translate:none}
+body #availableList .item .btn{width:auto;flex:none}
+#availSearch{width:100%;padding:10px;margin-bottom:10px;border-radius:6px;border:1px solid var(--line);background:var(--panel);color:var(--txt);font:inherit}
+</style>
+<script>
+(function(){
+  const list=$("availableList"),search=document.createElement("input"),none=document.createElement("div");
+  search.id="availSearch";search.type="search";search.placeholder="Search player or rank";
+  search.setAttribute("aria-label","Search available players");
+  none.className="empty";none.textContent="No players found.";
+  list.before(search);list.after(none);
+  function filter(){
+    const q=search.value.trim().toLowerCase(),items=[...list.querySelectorAll(".item")];
+    let found=0;
+    items.forEach(el=>{
+      const text=el.querySelector("strong").textContent+" "+el.querySelector("small").textContent.split("Base")[0];
+      const ok=text.toLowerCase().includes(q);
+      el.style.display=ok?"":"none";
+      if(ok)found++;
+    });
+    none.style.display=items.length&&!found?"":"none";
+  }
+  search.oninput=filter;
+  new MutationObserver(filter).observe(list,{childList:true});
+  filter();
+})();
+</script>
+<!-- CAPTAIN select + icon -->
+<script>
+(function(){
+  const draw=render;
+  render=function(){
+    draw();
+    if(!session.role)return;
+    [...$("teamDetails").children].forEach((card,i)=>{
+      const t=teamBy(Number(card.dataset.team));
+      if(!t)return;
+      const squad=t.players.map(id=>db.players.find(p=>p.id===id)).filter(Boolean);
+      card.querySelectorAll(".list .item strong").forEach(el=>{
+        const text=el.textContent.replace(/^\d+\.\s*/,"");
+        const p=squad.filter(x=>text.startsWith(x.name)).sort((a,b)=>b.name.length-a.name.length)[0];
+        if(p&&isCap(p.id)){el.closest(".item").classList.add("cap-row");el.insertAdjacentHTML("beforeend",' <span class="cap-badge" title="Captain">C</span><span class="cap-word">Captain</span>')}
+      });
+      if(session.role!=="admin"||session.ref)return;
+      const pick=document.createElement("select");
+      pick.setAttribute("aria-label","Captain of "+t.name);
+      pick.style.cssText="width:100%;margin-top:10px;padding:10px;border-radius:6px;border:1px solid var(--line);background:#0b0819;color:var(--txt);font:inherit";
+      pick.add(new Option(squad.length?"Ⓒ Select captain":"Ⓒ Add players first",""));
+      squad.forEach(p=>pick.add(new Option(p.name,p.id)));
+      pick.value=squad.find(p=>isCap(p.id))?.id||"";
+      pick.onchange=()=>{
+        const p=squad.find(x=>String(x.id)===pick.value);
+        if(!p)return;
+        t.cap=p.id;t.captain=t.owner=p.name;
+        persist();msg(p.name+" is captain of "+t.name);
+      };
+      card.appendChild(pick);
+    });
+  };
+  render();
+})();
+</script>
+<style>
+.cap-badge{display:inline-grid;place-items:center;width:20px;height:20px;margin-left:6px;border-radius:50%;background:var(--gold);color:#120a26;font:700 12px/1 Arial,sans-serif;vertical-align:middle}
+.cap-word{margin-left:6px;color:var(--gold);font-size:12px;font-weight:700;vertical-align:middle}
+#teamDetails .cap-row{border-color:var(--gold)}
+</style>
 </body></html>
