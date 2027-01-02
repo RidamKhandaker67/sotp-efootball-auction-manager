@@ -2020,58 +2020,53 @@ window.deselectPlayer=function(){
 })();
 </script>
 <script>
-// admin: tab age-pore sajano (order db.tabOrder e save hoy, tai sobar screen e eki thake)
+// admin: tab chepe dhore tene age-pore sajano (order db.tabOrder e save hoy)
 (function(){
   const nav=$("tabs");
   const base=[...nav.children].map(b=>b.dataset.page);   // default order
-  const order=()=>{
-    const saved=(db.tabOrder||[]).filter(id=>base.includes(id));
-    return saved.concat(base.filter(id=>!saved.includes(id)));
-  };
-  const tab=id=>nav.querySelector('[data-page="'+id+'"]');
-
-  const card=document.createElement("div");
-  card.className="card adminOnly hidden";
-  card.innerHTML='<div class="head"><h3>TAB ORDER</h3><span class="muted">↑ move up, ↓ move down</span></div><div class="list"></div><button class="btn secondary" style="margin-top:10px">DEFAULT ORDER</button>';
-  document.querySelector("#settingsPage .layout").prepend(card);
-  const list=card.querySelector(".list");
-  const canEdit=()=>session.role==="admin"&&!session.ref;
-
-  function move(id,step){
-    if(!canEdit())return msg("Admin access only.");
-    const o=order(),i=o.indexOf(id),j=i+step;
-    if(j<0||j>=o.length)return;
-    [o[i],o[j]]=[o[j],o[i]];
-    db.tabOrder=o;persist();
-  }
-  card.lastElementChild.onclick=()=>{
-    if(!canEdit())return msg("Admin access only.");
-    delete db.tabOrder;persist();msg("Default order");
-  };
-
-  let drawn="";
+  const ids=()=>[...nav.children].map(b=>b.dataset.page);
+  const css=document.createElement("style");
+  css.textContent="#tabs .tab{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}#tabs .tab.dragging{transform:scale(1.12);outline:2px dashed var(--gold);box-shadow:0 0 18px var(--gold);cursor:grabbing}";
+  document.head.appendChild(css);
+  let el=null,timer,x=0,y=0,drag=false,block=false;
   function apply(){
-    const o=order(),key=o.join();
-    if([...nav.children].map(b=>b.dataset.page).join()!==key)o.forEach(id=>nav.appendChild(tab(id)));
-    if(session.ref)card.classList.add("hidden");
-    if(key===drawn)return;
-    drawn=key;
-    list.replaceChildren(...o.map((id,i)=>{
-      const row=document.createElement("div"),name=document.createElement("strong"),buttons=document.createElement("div");
-      row.className="item";row.style.flexWrap="nowrap";
-      name.textContent=(i+1)+". "+tab(id).textContent;
-      buttons.className="right";
-      [["↑",-1,i===0],["↓",1,i===o.length-1]].forEach(([text,step,off])=>{
-        const b=document.createElement("button");
-        b.className="btn secondary";b.textContent=text;b.disabled=off;
-        b.setAttribute("aria-label",tab(id).textContent+(step<0?" move up":" move down"));
-        b.onclick=()=>move(id,step);
-        buttons.appendChild(b);
-      });
-      row.append(name,buttons);
-      return row;
-    }));
+    if(drag)return;
+    const saved=(db.tabOrder||[]).filter(id=>base.includes(id));
+    const o=saved.concat(base.filter(id=>!saved.includes(id)));
+    if(ids().join()!==o.join())o.forEach(id=>nav.appendChild(nav.querySelector('[data-page="'+id+'"]')));
   }
+  nav.addEventListener("pointerdown",e=>{
+    block=false;
+    const t=e.target.closest(".tab");
+    if(!t||e.button||session.role!=="admin"||session.ref)return;
+    el=t;x=e.clientX;y=e.clientY;
+    timer=setTimeout(()=>{drag=block=true;el.classList.add("dragging");navigator.vibrate?.(40)},450);
+  });
+  addEventListener("pointermove",e=>{
+    if(!el)return;
+    if(!drag){if(Math.hypot(e.clientX-x,e.clientY-y)>8){clearTimeout(timer);el=null}return}
+    const box=nav.getBoundingClientRect();
+    if(e.clientX<box.left+40)nav.scrollLeft-=12;
+    else if(e.clientX>box.right-40)nav.scrollLeft+=12;
+    const over=document.elementFromPoint(e.clientX,box.top+box.height/2)?.closest("#tabs > .tab");
+    if(!over||over===el)return;
+    const list=[...nav.children];
+    list.indexOf(over)>list.indexOf(el)?over.after(el):over.before(el);
+  });
+  function end(){
+    clearTimeout(timer);
+    if(!el)return;
+    el.classList.remove("dragging");el=null;
+    if(!drag)return;
+    drag=false;
+    db.tabOrder=ids();persist();msg("Tab order saved");
+  }
+  addEventListener("pointerup",end);
+  addEventListener("pointercancel",end);
+  // drag korar somoy page scroll ba tab open hobe na
+  nav.addEventListener("touchmove",e=>{if(drag)e.preventDefault()},{passive:false});
+  nav.addEventListener("contextmenu",e=>e.preventDefault());
+  nav.addEventListener("click",e=>{if(block){block=false;e.stopPropagation();e.preventDefault()}},true);
   const draw=render;
   render=function(){draw();apply()};
   apply();
@@ -2206,7 +2201,6 @@ window.deselectPlayer=function(){
     "SQUAD SIZE":["👥","Minimum and maximum players per team"],
     "PLAYER MANAGEMENT":["🔁","Transfer, exchange, add or delete players"],
     "REFEREE ACCESS":["🧑‍⚖️","Choose what the referee can do"],
-    "TAB ORDER":["↕️","Move tabs up or down"],
     "HEADER & BANNER":["🖼️","Website name, slogan, title and logo"],
     "BACKUP & DATA":["💾","Download or restore your data"],
     "RESET DATA":["⚠️","Clear the auction or delete everything"]
