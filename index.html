@@ -9,9 +9,9 @@
 @media(max-width:900px){.layout{grid-template-columns:1fr}.stats{grid-template-columns:repeat(3,1fr)}}@media(max-width:560px){header{padding:0 14px}.role{display:none}main{padding:20px 13px 45px}.stats{grid-template-columns:repeat(2,1fr)}.player-stage{grid-template-columns:88px 1fr;gap:12px}.photo{width:88px;height:110px}.teamgrid,.formgrid{grid-template-columns:1fr}.highbid{width:100%;margin:5px 0}.card{padding:13px}}
 </style><link rel="stylesheet" href="gaming.css"></head>
 <body>
-<header><div class="brand"><div class="logo" style="overflow:hidden;background:none"><img src="sotplogo.png" alt="Saints of the Pitch logo" style="width:100%;height:100%;object-fit:contain"></div><div><b>SAINTS OF THE PITCH</b><small> We Rules The Pitch</small></div></div><div class="header-right"><span class="role" id="roleLabel">ADMIN PANEL</span><button class="btn ghost" id="logoutBtn" onclick="logout()">LOG OUT</button></div></header>
+<header><div class="brand"><div class="logo" style="overflow:hidden;background:none"><img src="sotplogo.png" alt="Saints of the Pitch logo" style="width:100%;height:100%;object-fit:contain"></div><div><b>SAINTS OF THE PITCH</b><small> We Rule The Pitch</small></div></div><div class="header-right"><span class="role" id="roleLabel">ADMIN PANEL</span><button class="btn ghost" id="logoutBtn" onclick="logout()">LOG OUT</button></div></header>
 <main>
-<div id="loginView" class="card login"><div class="eyebrow">WELCOME TO THE SOTP</div><h2>Sign in to continue</h2><p class="muted">Choose a demo role and enter the access PIN.</p><div class="field"><label>LOGIN AS</label><select id="loginRole" onchange="updateLoginTeams()"><option value="admin">Administrator</option><option value="owner">Team Owner</option></select></div><div class="field hidden" id="loginTeamField"><label>SELECT YOUR TEAM</label><select id="loginTeam"></select></div><div class="field"><label>ACCESS PIN</label><input id="loginPin" type="password" placeholder="Enter PIN"></div><button class="btn" style="width:100%" onclick="login()">ENTER DASHBOARD</button></div>
+<div id="loginView" class="card login"><div class="eyebrow">WELCOME TO SOTP</div><h2>Sign in to continue</h2><p class="muted">Choose your role and enter your password.</p><div class="field"><label>LOGIN AS</label><select id="loginRole" onchange="updateLoginTeams()"><option value="admin">Administrator</option><option value="owner">Team Owner</option></select></div><div class="field hidden" id="loginTeamField"><label>SELECT YOUR TEAM</label><select id="loginTeam"></select></div><div class="field"><label>ACCESS PIN</label><input id="loginPin" type="password" placeholder="Enter PIN"></div><button class="btn" style="width:100%" onclick="login()">ENTER DASHBOARD</button></div>
 <div id="appView" class="hidden">
 <section class="hero"><div><div class="eyebrow">LIVE BID AUCTION </div><h1>SOTP BID TOURNAMENT <span style="color:var(--red)">SEASON 4</span></h1><p id="welcomeText">Manage teams, players, budgets and auction rounds.</p></div><div class="right" id="adminTools"><button class="btn secondary" onclick="exportData()">EXPORT BACKUP</button><button class="btn secondary" onclick="document.getElementById('importFile').click()">IMPORT BACKUP</button><input type="file" id="importFile" accept="application/json" class="hidden" onchange="importData(event)"></div></section>
 <section class="stats"><div class="stat"><span>REGISTERED PLAYERS</span><strong id="statPlayers">0</strong></div><div class="stat"><span>PLAYERS SOLD</span><strong id="statSold">0</strong></div><div class="stat"><span>AVAILABLE</span><strong id="statAvailable">0</strong></div><div class="stat"><span>ACTIVE TEAMS</span><strong id="statTeams">0</strong></div><div class="stat"><span>UNSOLD PLAYERS</span><strong id="statUnsold">0</strong></div></section>
@@ -65,7 +65,7 @@ function importData(e){if(!adminOnly())return;let f=e.target.files[0];if(!f)retu
 function resetAll(){if(!adminOnly()||!confirm("This deletes all current teams, players and history. Continue?"))return;db=JSON.parse(JSON.stringify(seed));persist();updateLoginTeams();msg("All demo data reset.")}
 updateLoginTeams();
 </script>
-<script src="sotp.js"></script>
+<script src="sotp.js?v=2"></script>
 <script>
 (function(){
   let MIN=7, MAX=10; const BASE=1000, BUDGET=100000, STEPS=[500,1000,5000];
@@ -80,7 +80,7 @@ updateLoginTeams();
     const own=session.role==="owner"&&teamBy(session.team), sel=$("bidTeam");
     if(own){sel.innerHTML=`<option value="${own.id}">${esc(own.name)} · ${cash(own.budget-own.spent)}</option>`;}
     sel.disabled=!!own;
-    document.querySelector("#bidPanel .head span").textContent="Max "+MAX+" player";
+    document.querySelector("#bidPanel .head span").textContent="Max "+MAX+" players";
     $("interestBtn").disabled=!current()||!!current().bidTeam;
     document.querySelectorAll("#bidPanel button[onclick^=placeBid]:not(#interestBtn)").forEach((b,i)=>{b.textContent="+"+STEPS[i];b.disabled=STEPS[i]===5000&&!(current()&&current().bid>=5000)});
     document.querySelectorAll("#budgetGrid .team small").forEach((el,i)=>{const t=db.teams[i];el.textContent=t.owner+" • "+t.players.length+"/"+MAX+" signed (min "+MIN+")"});
@@ -126,7 +126,7 @@ updateLoginTeams();
     if(!t)return msg("No team available.");
     if(t.players.length>=MAX)return msg(t.name+" already has "+MAX+" players");
     if(p.bidTeam===t.id)return msg("This team is already the highest bidder.");
-    if(step===5000&&p.bid<5000)return msg("+5000 bid 5000 howar por");
+    if(step===5000&&p.bid<5000)return msg("+5000 opens after the bid reaches 5000");
     if(step===0&&p.bidTeam)return msg("Interest is closed, bid +500 or more");
     const next=p.bid+step, max=t.budget-t.spent-Math.max(0,MIN-t.players.length-1)*BASE;
     if(next>max)return msg("Max bid "+cash(Math.max(0,max))+" (min "+MIN+" player rule)");
@@ -139,7 +139,7 @@ updateLoginTeams();
 })();
 </script>
 <script src="firebase-config.js"></script>
-<script src="live.js?v=10"></script>
+<script src="live.js?v=11"></script>
 <style>
 .player-stage{grid-template-columns:190px 1fr}.photo{width:190px;height:220px;position:relative}
 .photo img.regcard{position:absolute;max-width:none;width:433.33%;height:468.65%;left:-297.62%;top:-273.46%;object-fit:fill}
@@ -219,7 +219,7 @@ document.getElementById("activePhoto").addEventListener("load",e=>{
       text(cash(p.bid),1010,y+70,36,"#c6ff3d","right");
     });
     if(!list.length)text("No players yet",W/2,360,32,"#a59dc8","center");
-    text("Powered By : Tenacious Play",W/2,H-35,26,"#a59dc8","center");
+    text("Powered by: Tenacious Play",W/2,H-35,26,"#a59dc8","center");
     c.toBlob(b=>{
       const a=document.createElement("a");
       a.href=URL.createObjectURL(b);a.download=t.name.replace(/\s+/g,"-")+"-squad.png";
@@ -242,7 +242,7 @@ document.getElementById("activePhoto").addEventListener("load",e=>{
     draw();
     const sold=db.players.filter(p=>p.status==="sold");
     const rows=sold.slice().sort((a,b)=>b.bid-a.bid).slice(0,3).map((p,n)=>{const t=teamBy(p.team);return `<div style="font-size:22px;font-weight:700;color:var(--gold)">${n+1}. ${esc(p.name)} • ${cash(p.bid)}</div><small>${t?esc(t.name):""}</small>`}).join("");
-    box.innerHTML="<b>🏆 TOP 3 HIGHEST PRICE</b>"+(rows||"<div><small>No player sold yet</small></div>");
+    box.innerHTML="<b>🏆 TOP 3 HIGHEST PRICES</b>"+(rows||"<div><small>No player sold yet</small></div>");
   };
   render();
 })();
@@ -1175,7 +1175,7 @@ window.deselectPlayer=function(){
     }catch(e){msg("Could not download. Upload photos instead of using web links.")}
   };
 
-  const card=m=>'<div class="item" style="display:block"><small>'+esc(m.label)+'</small><div style="font-size:18px;font-weight:700;margin:6px 0">'+tn(m.a)+' <small style="color:var(--cyan)">(HOME)</small> <span style="color:var(--red)">VS</span> '+tn(m.b)+' <small style="color:var(--muted)">(AWAY)</small></div>'+
+  const card=m=>'<div class="item '+(full(m)?"m-done":"m-open")+'" style="display:block"><small>'+esc(m.label)+'</small><div style="font-size:18px;font-weight:700;margin:6px 0">'+tn(m.a)+' <small style="color:var(--cyan)">(HOME)</small> <span style="color:var(--red)">VS</span> '+tn(m.b)+' <small style="color:var(--muted)">(AWAY)</small></div>'+
     schedule(m)+
     subBox(m)+
     scoreBox(m)+
@@ -1365,7 +1365,7 @@ window.deselectPlayer=function(){
     view.innerHTML='<div class="lu"><button class="btn secondary" onclick="closeLineup()">← BACK</button> <button class="btn" onclick="matchCard(\''+m.id+'\')">COPY LINEUP TEXT</button>'+(session.role==="owner"&&(m.a===session.team||m.b===session.team)&&pending(m,teamBy(session.team)).length?' <button class="btn green" onclick="submitScore(\''+m.id+'\')">SUBMIT SCORE</button>':"")+((session.role==="admin"||(session.role==="owner"&&(m.a===session.team||m.b===session.team)))&&!full(m)?' <button class="btn green" onclick="subSwap(\''+m.id+'\')">SUB / SWAP</button>':"")+
       '<div class="lu-top"><div>'+logo(A)+'<small>'+tn(m.a)+'</small><small style="color:var(--cyan)">HOME</small></div><div><small>'+esc(m.date||m.label)+'</small><b class="lu-score">'+wins(m,0)+' - '+wins(m,1)+'</b><small>'+(full(m)?"✅ FINISHED":played+' of '+m.pairs.length+' played')+'</small></div><div>'+logo(B)+'<small>'+tn(m.b)+'</small><small>AWAY</small></div></div>'+
       '<h4>Captain 💎</h4><div class="lu-row"><span class="r">'+esc(A?.owner||"—")+'</span>'+face(captain(A),A?.owner,"","C")+'<b class="lu-vs">|</b>'+face(captain(B),B?.owner,"","C")+'<span>'+esc(B?.owner||"—")+'</span></div>'+
-      [["Star ⭐",[0,1]],["Mid Night 🌙",[2,3,4]],["Non Star",[5,6]]].map(([n,idx])=>'<h4>'+n+'</h4>'+idx.map(row).join("")).join("")+'</div>';
+      [["Star ⭐",[0,1]],["Midnight 🌙",[2,3,4]],["Non-Star",[5,6]]].map(([n,idx])=>'<h4>'+n+'</h4>'+idx.map(row).join("")).join("")+'</div>';
     view.style.display="block";
   }
   window.viewLineup=id=>{open=id;showLineup();view.scrollTop=0};
@@ -1506,6 +1506,8 @@ window.deselectPlayer=function(){
     pubFix.style.display=i?"none":"";pubPlayers.style.display=i?"":"none";showPubPlayers();
   });
   let shownPub="";
+  pubFix.dataset.pf="all";
+  pubFix.addEventListener("click",e=>{const b=e.target.closest("button[data-pf]");if(b)pubFix.dataset.pf=b.dataset.pf});
   function showPublic(){
     const hide=!$("appView").classList.contains("hidden");
     pub.style.display=hide?"none":"";
@@ -1515,11 +1517,11 @@ window.deselectPlayer=function(){
     list.forEach(m=>(days[m.label]=days[m.label]||[]).push(m));
     const row=m=>{
       const d=dates(m).filter(Boolean).join(" / ");
-      return '<div class="item" style="display:grid;grid-template-columns:1fr auto 1fr;gap:10px;text-align:center"><strong style="text-align:right">'+tn(m.a)+'</strong><b style="color:var(--gold)">'+((m.score||[]).some(Boolean)?wins(m,0)+" - "+wins(m,1):"VS")+'</b><strong style="text-align:left">'+tn(m.b)+'</strong>'+
+      return '<div class="item '+(full(m)?"m-done":"m-open")+'" style="display:grid;grid-template-columns:1fr auto 1fr;gap:10px;text-align:center"><strong style="text-align:right">'+tn(m.a)+'</strong><b style="color:var(--gold)">'+((m.score||[]).some(Boolean)?wins(m,0)+" - "+wins(m,1):"VS")+'</b><strong style="text-align:left">'+tn(m.b)+'</strong>'+
         (d||full(m)?'<small style="grid-column:1/-1">'+esc(d)+(full(m)?" ✅ Finished":"")+'</small>':"")+'</div>';
     };
-    const html=table()+'<div class="card" style="padding:16px"><h3>FIXTURES</h3>'+
-      (list.length?Object.entries(days).map(([label,ms])=>'<h4 style="margin:16px 0 8px;color:var(--cyan)">'+esc(label)+'</h4><div class="list">'+ms.map(row).join("")+'</div>').join(""):'<span class="muted">Fixture not generated yet.</span>')+'</div>';
+    const html=table()+'<div class="card" style="padding:16px"><h3>FIXTURES</h3><div class="fxnav">'+[["all","ALL"],["open","UNFINISHED"],["done","FINISHED"]].map(([v,t])=>'<button class="sub" data-pf="'+v+'">'+t+'</button>').join("")+'</div>'+
+      (list.length?Object.entries(days).map(([label,ms])=>'<div class="day"><h4 style="margin:16px 0 8px;color:var(--cyan)">'+esc(label)+'</h4><div class="list">'+ms.map(row).join("")+'</div></div>').join(""):'<span class="muted">Fixture not generated yet.</span>')+'</div>';
     if(html!==shownPub){shownPub=html;pubFix.innerHTML=html}
   }
   setInterval(showPublic,1000);
@@ -1537,8 +1539,8 @@ window.deselectPlayer=function(){
     const league=f.league||[];
     if(league.length&&league.every(full))standings().slice(0,4).forEach((r,i)=>{if(!keep["q"+(i+1)])keep["q"+(i+1)]=String(r.id)});
     const champ=winner(f.final||[]);
-    const note=[1,2].map(k=>{const l=tie(f,k);if(!l.length||!l.every(full))return "";const w=winner(l);return "<div><b>Semi-final "+k+":</b> "+(w?tn(w)+" qualify for the final":"Level on duels and goals. Pick the finalist manually.")+"</div>"}).join("");
-    page.innerHTML=(champ?'<div class="card" style="padding:24px;margin-bottom:16px;text-align:center"><h3>🏆 CHAMPION</h3><div style="font-size:40px;font-weight:700;color:var(--gold)">'+tn(champ)+'</div></div>':"")+'<div class="fxnav">'+[["vs","VS"],["table","POINTS TABLE"],["stats","STATS"]].map(([v,t])=>'<button class="tab" data-view="'+v+'">'+t+'</button>').join("")+'</div><div data-v="table">'+table()+'</div><div data-v="stats" id="fixStats"></div><div data-v="vs">'+
+    const note=[1,2].map(k=>{const l=tie(f,k);if(!l.length||!l.every(full))return "";const w=winner(l);return "<div><b>Semi-final "+k+":</b> "+(w?tn(w)+" qualifies for the final":"Level on duels and goals. Pick the finalist manually.")+"</div>"}).join("");
+    page.innerHTML=(champ?'<div class="card" style="padding:24px;margin-bottom:16px;text-align:center"><h3>🏆 CHAMPION</h3><div style="font-size:40px;font-weight:700;color:var(--gold)">'+tn(champ)+'</div></div>':"")+'<div class="fxnav">'+[["vs","VS"],["open","UNFINISHED"],["done","FINISHED"],["table","POINTS TABLE"],["stats","STATISTICS"]].map(([v,t])=>'<button class="tab" data-view="'+v+'">'+t+'</button>').join("")+'</div><div data-v="table">'+table()+'</div><div data-v="stats" id="fixStats"></div><div data-v="vs">'+
       section("LEAGUE STAGE","30 Matches • Double Round Robin (Home & Away) • Top 4 qualify",f.league,admin?'<div><button class="btn" style="margin-top:8px" onclick="matchSettings()">MATCH SETTINGS (DATE, TIME, REFEREE)</button> '+(f.league?.length?'<b style="color:var(--lime)">🔒 Fixture locked</b> <button class="btn red" style="margin-top:8px" onclick="makeLeague(true)">REDRAW FIXTURE</button>':'<button class="btn green" style="margin-top:8px" onclick="makeLeague()">GENERATE RANDOM FIXTURE</button>')+(f.league?.length===15?' <button class="btn" style="margin-top:8px" onclick="addSecondLeg()">ADD SECOND LEG (KEEP SCORES)</button>':"")+'</div>':"")+
       section("SEMI-FINAL","2 Ties • 2 Legs Each • 4 Matches",f.semi,note+(admin&&!f.semi?.length?'<div>'+[1,2,3,4].map(i=>select("q"+i,keep["q"+i])).join("")+'<button class="btn" style="margin-top:6px" onclick="makeSemi()">CREATE SEMI-FINALS</button></div>':""))+
       section("🏆 GRAND FINAL","2 Teams • 1 Champion",f.final,admin&&!f.final?.length?'<div>'+[1,2].map(i=>select("f"+i,keep["f"+i])).join("")+'<button class="btn" style="margin-top:6px" onclick="makeFinal()">CREATE FINAL</button></div>':"")+'</div>';
@@ -1918,7 +1920,7 @@ window.deselectPlayer=function(){
   pub.id="pubStats";pub.style.marginTop="20px";
   const home=$("publicFix"),nav=home.firstElementChild,btn=document.createElement("button");
   home.appendChild(pub);pub.style.display="none";
-  btn.className="tab";btn.textContent="STATS";nav.appendChild(btn);
+  btn.className="tab";btn.textContent="STATISTICS";nav.appendChild(btn);
   const others=[...home.children].filter(x=>x!==nav&&x!==pub);
   btn.onclick=e=>{
     e.stopPropagation();
@@ -1996,6 +1998,28 @@ window.deselectPlayer=function(){
 </script>
 <style>.fxnav{display:flex;gap:8px;margin-bottom:14px;flex-wrap:wrap}#fixPage[data-view=vs]>[data-v]:not([data-v=vs]){display:none}#fixPage[data-view=vs] [data-view=vs]{background:#163546;color:var(--cyan);border-color:var(--cyan)}#fixPage[data-view=table]>[data-v]:not([data-v=table]){display:none}#fixPage[data-view=table] [data-view=table]{background:#163546;color:var(--cyan);border-color:var(--cyan)}#fixPage[data-view=stats]>[data-v]:not([data-v=stats]){display:none}#fixPage[data-view=stats] [data-view=stats]{background:#163546;color:var(--cyan);border-color:var(--cyan)}</style>
 <script>
+// ID & DEVICE ekhon PLAYER DETAILS er bhitore
+(function(){
+  const idTab=document.querySelector('.tab[data-page="idPage"]'),detailTab=document.querySelector('.tab[data-page="detailPage"]');
+  const detail=$("detailPage"),idPage=$("idPage"),players=detail.firstElementChild,nav=document.createElement("div");
+  nav.className="fxnav";
+  nav.innerHTML='<button type="button" class="sub on">PLAYERS</button><button type="button" class="sub">ID & DEVICE</button>';
+  detail.prepend(nav);detail.appendChild(idPage);
+  const [a,b]=nav.children;
+  const view=id=>{
+    a.classList.toggle("on",!id);b.classList.toggle("on",id);
+    players.style.display=id?"none":"";
+  };
+  a.onclick=()=>{view(false);idPage.classList.remove("active")};
+  b.onclick=()=>idTab.click();
+  idTab.addEventListener("click",()=>{
+    detail.classList.add("active");detailTab.classList.add("active");view(true);
+  });
+  detailTab.addEventListener("click",()=>view(false));
+  idTab.remove();
+})();
+</script>
+<script>
 // admin: tab age-pore sajano (order db.tabOrder e save hoy, tai sobar screen e eki thake)
 (function(){
   const nav=$("tabs");
@@ -2072,5 +2096,14 @@ window.deselectPlayer=function(){
 .pc-id small{display:block;color:var(--muted);font-size:9px}.pc-id b{overflow-wrap:anywhere;color:var(--cyan)}.pc-id button{background:none;border:1px solid var(--line);border-radius:6px;color:var(--txt);font-size:11px;padding:5px 10px}
 .pc-stats{display:grid;grid-template-columns:repeat(6,1fr);text-align:center;margin-top:10px}.pc-stats b{display:block;font-size:16px}.pc-stats small{color:var(--muted);font-size:9px}
 #tabs{position:sticky;top:0;z-index:15;background:var(--bg);padding-top:8px;scrollbar-width:none}#tabs::-webkit-scrollbar{display:none}
+</style>
+<style>
+.sub{background:var(--panel);border:1px solid var(--line);color:var(--muted);border-radius:6px;padding:9px 14px;font-size:11px;font-weight:800}
+.sub.on,#publicFix [data-pf=all] [data-pf=all],#publicFix [data-pf=open] button[data-pf=open],#publicFix [data-pf=done] button[data-pf=done]{background:#163546;color:var(--cyan);border-color:var(--cyan)}
+#fixPage:is([data-view=open],[data-view=done])>[data-v]:not([data-v=vs]){display:none}
+#fixPage[data-view=open] [data-view=open],#fixPage[data-view=done] [data-view=done]{background:#163546;color:var(--cyan);border-color:var(--cyan)}
+#fixPage[data-view=open] .m-done,#fixPage[data-view=done] .m-open,#publicFix [data-pf=open] .m-done,#publicFix [data-pf=done] .m-open,#publicFix [data-pf=open] .day:not(:has(.m-open)),#publicFix [data-pf=done] .day:not(:has(.m-done)){display:none!important}
+#fixPage[data-view=open] [data-v=vs] .list:not(:has(.m-open))::after{content:"No unfinished matches.";color:var(--muted)}
+#fixPage[data-view=done] [data-v=vs] .list:not(:has(.m-done))::after{content:"No finished matches.";color:var(--muted)}
 </style>
 </body></html>

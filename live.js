@@ -100,7 +100,7 @@
     if(!p) return msg("No player is in the auction");
     if(t.players.length >= maxP()) return msg("Your squad is full");
     if(p.bidTeam === t.id) return msg("Your bid is already the highest");
-    if(step === 5000 && p.bid < 5000) return msg("+5000 bid 5000 howar por");
+    if(step === 5000 && p.bid < 5000) return msg("+5000 opens after the bid reaches 5000");
     if(step === 0 && p.bidTeam) return msg("Interest is closed, bid +500 or more");
     const amount = p.bid + step;
     if(amount > limit(t)) return msg("Max bid " + cash(Math.max(0, limit(t))));
