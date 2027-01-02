@@ -67,7 +67,7 @@ function importData(e){if(!adminOnly())return;let f=e.target.files[0];if(!f)retu
 function resetAll(){if(!adminOnly()||!confirm("This deletes all current teams, players and history. Continue?"))return;db=JSON.parse(JSON.stringify(seed));persist();updateLoginTeams();msg("All demo data reset.")}
 updateLoginTeams();
 </script>
-<script src="sotp.js?v=2"></script>
+<script src="sotp.js?v=3"></script>
 <script>
 (function(){
   let MIN=7, MAX=10; const BASE=1000, BUDGET=100000, STEPS=[500,1000,5000];
@@ -2487,6 +2487,7 @@ body #tabs .tab{white-space:nowrap}
   watch("budgetGrid",el=>arrange(el,byName));
   watch("teamDetails",el=>{
     el.querySelectorAll(":scope>.item>.list").forEach(l=>arrange(l,(a,b)=>b.classList.contains("cap-row")-a.classList.contains("cap-row")||byName(a,b)));
+    el.querySelectorAll(":scope>.item>.list>.item>strong").forEach(e=>{const row=e.parentNode,n=[...row.parentNode.children].indexOf(row)+1;e.firstChild.nodeValue=e.firstChild.nodeValue.replace(/^\d+\./,n+".")});
     arrange(el,byName);
   });
   watch("loginTeam",()=>{});

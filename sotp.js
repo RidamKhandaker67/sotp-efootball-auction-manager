@@ -68,7 +68,7 @@
     $("teamDetails").innerHTML = db.teams.map(t => {
       const list = t.players.map(id => db.players.find(p => p.id === id)).filter(Boolean)
         .map((p, i) => `<div class="item"><strong>${i + 1}. ${esc(p.name)} (${esc(p.pos)})</strong><span class="tag">${cash(p.bid)}</span></div>`).join("");
-      return `<div class="item" style="display:block"><div class="teamtop"><strong>${esc(t.name)}</strong><span class="cash">${cash(t.budget - t.spent)} left</span></div><small>${t.players.length} player(s) signed</small><div class="list" style="margin-top:10px">${list || '<span class="muted">No players yet.</span>'}</div></div>`;
+      return `<div class="item" data-team="${t.id}" style="display:block"><div class="teamtop"><strong>${esc(t.name)}</strong><span class="cash">${cash(t.budget - t.spent)} left</span></div><small>${t.players.length} player(s) signed</small><div class="list" style="margin-top:10px">${list || '<span class="muted">No players yet.</span>'}</div></div>`;
     }).join("");
     $("playersTable").innerHTML = db.players.map(p => {
       const t = teamBy(p.team);
@@ -139,7 +139,7 @@ document.addEventListener("click", e => {
   };
   const draw = render;
   render = function(){
-    db.teams.forEach(t => { if(captains[t.name]) t.owner = captains[t.name]; });
+    db.teams.forEach(t => { if(captains[t.name] && !t.cap && !t.captain) t.owner = captains[t.name]; });
     draw();
     if(session.role === "owner"){
       const t = teamBy(session.team);
@@ -167,11 +167,11 @@ document.addEventListener("click", e => {
   updateLoginTeams = async function(){
     await fill();
     
-    db.teams.forEach(t => { if(captainNames[t.name]) t.owner = captainNames[t.name]; });
+    db.teams.forEach(t => { if(captainNames[t.name] && !t.cap && !t.captain) t.owner = captainNames[t.name]; });
     label();
   };
 })();
-db.teams.forEach(t => { if(captainNames[t.name]) t.owner = captainNames[t.name]; });
+db.teams.forEach(t => { if(captainNames[t.name] && !t.cap && !t.captain) t.owner = captainNames[t.name]; });
 [...$("loginTeam").options].forEach(o => { const t = teamBy(Number(o.value)); if(t) o.textContent = t.name + " • " + t.owner; });
 
 (function(){
