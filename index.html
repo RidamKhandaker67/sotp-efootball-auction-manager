@@ -855,7 +855,7 @@ window.deselectPlayer=function(){
   // SQUAD ROLE: Star 2, Midnight 3, Late Night 2, ar kar upor key thakbe
   const ROLES=[["Star ⭐",2],["Midnight 🌙",3],["Late Night",2]];
   const roleAt=i=>i<2?0:i<5?1:2;
-  const keyNeed=side=>keySide.filter(k=>k===side).length; // home 4, away 3
+  const KEYS=[[1,2,1],[1,1,1]]; // Home, Away: Star, Midnight, Late Night
   function rolePicker(tid,side,cur){
     const players=cur?.players||[];
     const keys=cur?.keys||players.filter((p,i)=>keySide[i]===side);
@@ -877,20 +877,12 @@ window.deselectPlayer=function(){
       if(key.checked)keys.push(Number(row.dataset.p));
     });
     const ok=groups.every((g,k)=>g.length===ROLES[k][1]);
-    el.querySelector(".rp-count").textContent=ROLES.map(([n,c],k)=>n+": "+groups[k].length+"/"+c).join("  •  ")+"  •  🔑 "+keys.length+"/"+keyNeed(Number(el.dataset.side));
-    return {groups,players:groups.flat(),keys,ok};
+    const need=KEYS[Number(el.dataset.side)],held=groups.map(g=>g.filter(id=>keys.includes(id)).length);
+    el.querySelector(".rp-count").textContent=ROLES.map(([n,c],k)=>n+": "+groups[k].length+"/"+c+", 🔑 "+held[k]+"/"+need[k]).join("  •  ");
+    return {groups,players:groups.flat(),keys,ok,keyOk:held.every((h,k)=>h===need[k])};
   }
-  // sub hole key notun player er kache jay; swap hole player er shathei thake
-  function hasKey(m,i,k){
-    if(!m.keys)return keySide[i]===k;
-    const now=m.pairs.map(p=>p[k]),old=m.line[k];
-    const out=old.filter(x=>!now.includes(x)),inn=now.filter(x=>!old.includes(x));
-    if(inn.length){
-      out.forEach((x,n)=>{const at=m.keys[k].indexOf(x);if(at>=0&&inn[n])m.keys[k][at]=inn[n]});
-      m.line[k]=now;
-    }
-    return m.keys[k].includes(m.pairs[i][k]);
-  }
+  // key duel er sathe thake, tai sub/swap holeo protita duel e ekta key
+  const hasKey=(m,i,k)=>(m.keyAt||keySide)[i]===k;
 
   window.drawMatch=function(id){
     if(!adminOnly())return;
@@ -912,17 +904,17 @@ window.deselectPlayer=function(){
       if(all().find(z=>z.id===id)?.pairs?.length)return msg("Lineup is locked");
       const [A,B]=pickers.map(readPicker);
       if(!A.ok||!B.ok)return msg("Each team needs 2 Star, 3 Midnight and 2 Late Night");
-      const odd=A.keys.length!==keyNeed(0)||B.keys.length!==keyNeed(1);
-      if(!confirm((odd?"Keys are not Home "+keyNeed(0)+" / Away "+keyNeed(1)+". ":"")+"Draw now? The lineup will be locked."))return;
+      if(!A.keyOk||!B.keyOk)return msg("Keys: Home Star 1, Midnight 2, Late Night 1. Away 1 each");
+      if(!confirm("Draw now? The lineup will be locked."))return;
       // nijer role er vitore random; ek duel e ekta key rakhar cheshta
       const pairs=ROLES.flatMap((r,k)=>{
-        const x=shuffle(A.groups[k]).sort((p,q)=>B.keys.length?A.keys.includes(q)-A.keys.includes(p):0);
+        const x=shuffle(A.groups[k]).sort((p,q)=>A.keys.includes(q)-A.keys.includes(p));
         const y=shuffle(B.groups[k]).sort((p,q)=>B.keys.includes(p)-B.keys.includes(q));
         return shuffle(x.map((p,i)=>[p,y[i]]));
       });
       const live=all().find(z=>z.id===id);
       dropClaims(live);live.pairs=pairs;live.score=null;
-      live.keys=[A.keys,B.keys];live.line=[0,1].map(k=>pairs.map(p=>p[k]));
+      live.keyAt=pairs.map(p=>A.keys.includes(p[0])?0:1);
       box.style.display="none";persist();msg("Draw complete");
     };
   };
@@ -1122,17 +1114,17 @@ window.deselectPlayer=function(){
     if(session.role!=="owner"||!m||!t||(m.a!==t.id&&m.b!==t.id)||m.pairs?.length||sent(id,t))return;
     if(squad(t.id).length<N)return msg("Your team needs at least "+N+" players");
     const side=m.a===t.id?0:1;
-    box.innerHTML='<div class="card" style="width:100%;max-width:480px;max-height:90vh;overflow:auto;padding:20px"><h3>'+tn(m.a)+' VS '+tn(m.b)+'</h3><small>'+esc(m.label)+' • Choose 2 Star, 3 Midnight, 2 Late Night and tick '+keyNeed(side)+' keys. You cannot change them after submitting.</small><div style="margin:12px 0">'+
+    box.innerHTML='<div class="card" style="width:100%;max-width:480px;max-height:90vh;overflow:auto;padding:20px"><h3>'+tn(m.a)+' VS '+tn(m.b)+'</h3><small>'+esc(m.label)+' • Choose 2 Star, 3 Midnight, 2 Late Night and tick keys: Star '+KEYS[side][0]+', Midnight '+KEYS[side][1]+', Late Night '+KEYS[side][2]+'. You cannot change them after submitting.</small><div style="margin:12px 0">'+
       rolePicker(t.id,side,null)+'</div><button class="btn green" id="sqGo">SUBMIT</button> <button class="btn secondary" id="dNo">CANCEL</button></div>';
     box.style.display="flex";
     const picker=box.querySelector(".rp");
-    const count=()=>{const v=readPicker(picker);$("sqGo").disabled=!v.ok||v.keys.length!==keyNeed(side)};
+    const count=()=>{const v=readPicker(picker);$("sqGo").disabled=!v.ok||!v.keyOk};
     picker.onchange=count;
     count();
     $("dNo").onclick=()=>box.style.display="none";
     $("sqGo").onclick=async()=>{
-      const {players,keys,ok}=readPicker(picker),key=id+"/"+slug(t);
-      if(!ok||keys.length!==keyNeed(side)||!confirm("Submit this squad? You cannot change it later."))return;
+      const {players,keys,ok,keyOk}=readPicker(picker),key=id+"/"+slug(t);
+      if(!ok||!keyOk||!confirm("Submit this squad? You cannot change it later."))return;
       const value={players,keys,time:Date.now()};
       $("sqGo").disabled=true;
       try{
