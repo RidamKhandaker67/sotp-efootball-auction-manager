@@ -1987,4 +1987,62 @@ window.deselectPlayer=function(){
 })();
 </script>
 <style>.fxnav{display:flex;gap:8px;margin-bottom:14px;flex-wrap:wrap}#fixPage[data-view=vs]>[data-v]:not([data-v=vs]){display:none}#fixPage[data-view=vs] [data-view=vs]{background:#163546;color:var(--cyan);border-color:var(--cyan)}#fixPage[data-view=table]>[data-v]:not([data-v=table]){display:none}#fixPage[data-view=table] [data-view=table]{background:#163546;color:var(--cyan);border-color:var(--cyan)}#fixPage[data-view=stats]>[data-v]:not([data-v=stats]){display:none}#fixPage[data-view=stats] [data-view=stats]{background:#163546;color:var(--cyan);border-color:var(--cyan)}</style>
+<script>
+// admin: tab age-pore sajano (order db.tabOrder e save hoy, tai sobar screen e eki thake)
+(function(){
+  const nav=$("tabs");
+  const base=[...nav.children].map(b=>b.dataset.page);   // default order
+  const order=()=>{
+    const saved=(db.tabOrder||[]).filter(id=>base.includes(id));
+    return saved.concat(base.filter(id=>!saved.includes(id)));
+  };
+  const tab=id=>nav.querySelector('[data-page="'+id+'"]');
+
+  const card=document.createElement("div");
+  card.className="card adminOnly hidden";
+  card.innerHTML='<div class="head"><h3>TAB ORDER</h3><span class="muted">↑ age, ↓ pore</span></div><div class="list"></div><button class="btn secondary" style="margin-top:10px">DEFAULT ORDER</button>';
+  document.querySelector("#settingsPage .layout").prepend(card);
+  const list=card.querySelector(".list");
+  const canEdit=()=>session.role==="admin"&&!session.ref;
+
+  function move(id,step){
+    if(!canEdit())return msg("Admin access only.");
+    const o=order(),i=o.indexOf(id),j=i+step;
+    if(j<0||j>=o.length)return;
+    [o[i],o[j]]=[o[j],o[i]];
+    db.tabOrder=o;persist();
+  }
+  card.lastElementChild.onclick=()=>{
+    if(!canEdit())return msg("Admin access only.");
+    delete db.tabOrder;persist();msg("Default order");
+  };
+
+  let drawn="";
+  function apply(){
+    const o=order(),key=o.join();
+    if([...nav.children].map(b=>b.dataset.page).join()!==key)o.forEach(id=>nav.appendChild(tab(id)));
+    if(session.ref)card.classList.add("hidden");
+    if(key===drawn)return;
+    drawn=key;
+    list.replaceChildren(...o.map((id,i)=>{
+      const row=document.createElement("div"),name=document.createElement("strong"),buttons=document.createElement("div");
+      row.className="item";row.style.flexWrap="nowrap";
+      name.textContent=(i+1)+". "+tab(id).textContent;
+      buttons.className="right";
+      [["↑",-1,i===0],["↓",1,i===o.length-1]].forEach(([text,step,off])=>{
+        const b=document.createElement("button");
+        b.className="btn secondary";b.textContent=text;b.disabled=off;
+        b.setAttribute("aria-label",tab(id).textContent+(step<0?" move up":" move down"));
+        b.onclick=()=>move(id,step);
+        buttons.appendChild(b);
+      });
+      row.append(name,buttons);
+      return row;
+    }));
+  }
+  const draw=render;
+  render=function(){draw();apply()};
+  apply();
+})();
+</script>
 </body></html>
