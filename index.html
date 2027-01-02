@@ -2421,6 +2421,8 @@ body #tabs .tab{white-space:nowrap}
 <!-- TOP STATISTICS -->
 <style>
 #topPlayer{display:none}
+#topPrice{margin-bottom:15px}
+#statBtn{grid-column:1/-1;justify-self:end}
 #topStats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin:0 0 14px}
 .tcard{--a:var(--gold);border:1px solid var(--line);border-radius:14px;overflow:hidden;text-align:center;background:radial-gradient(circle at 50% 18%,color-mix(in srgb,var(--a) 20%,transparent),transparent 45%),var(--panel)}
 .tcard .ribbon{display:inline-block;float:left;padding:9px 34px 9px 14px;background:var(--a);color:#0b0a18;font-weight:800;clip-path:polygon(0 0,100% 0,calc(100% - 22px) 100%,0 100%)}
@@ -2439,25 +2441,66 @@ body #tabs .tab{white-space:nowrap}
 <script>
 (function(){
   const box=document.createElement("section");box.id="topStats";
-  document.querySelector("#appView .stats").after(box);
-  box.addEventListener("load",e=>{
+  // highest price: Live Auction e, baki gula: Statistics tab e
+  const priceBox=document.createElement("div");priceBox.id="topPrice";
+  document.getElementById("topPlayer").after(priceBox);
+  const page=document.createElement("section");page.id="statsPage";page.className="page";page.appendChild(box);
+  document.getElementById("historyPage").before(page);
+  const tab=document.createElement("button");tab.className="tab";tab.textContent="STATISTICS";tab.dataset.page="statsPage";
+  document.querySelector(".tab[data-page='historyPage']").before(tab);
+  tab.addEventListener("click",()=>{
+    document.querySelectorAll(".tab").forEach(x=>x.classList.toggle("active",x===tab));
+    document.querySelectorAll(".page").forEach(x=>x.classList.toggle("active",x===page));
+  });
+  [box,priceBox].forEach(el=>el.addEventListener("load",e=>{
     const i=e.target;
     i.classList.toggle("regcard",Math.abs(i.naturalWidth/i.naturalHeight-1638/2048)<0.005);
-  },true);
+  },true));
   const logo=t=>t.logo||t.name.toLowerCase().replace(/[^a-z0-9]/g,"")+".png";
-  const card=(color,badge,title,rows)=>`<div class="tcard" style="--a:var(${color})"><span class="ribbon">🏆 ${badge}</span><h3>Top 3<b>${title}</b></h3>${
-    rows.map((r,i)=>`<div class="row"><div class="pic">${r.img?`<img src="${esc(r.img)}" alt="" onerror="this.remove()">`:"⚽"}</div><span class="who">${i+1}. ${esc(r.name)}</span><span class="val">${r.val}</span></div>`).join("")||'<div class="none">Auction shuru hole ekhane dekhabe</div>'}</div>`;
-  let last="";
+  const card=(color,badge,title,rows)=>`<div class="tcard" style="--a:var(${color})"><span class="ribbon">🏆 ${badge}</span><h3>Top performance<b>${title}</b></h3>${
+    rows.map((r,i)=>`<div class="row"><div class="pic">${r.img?`<img src="${esc(r.img)}" alt="" onerror="this.remove()">`:"⚽"}</div><span class="who">${i+1}. ${esc(r.name)}</span><span class="val">${r.val}</span></div>`).join("")||'<div class="none">Ekhono kono data nei</div>'}</div>`;
+  let last="",lastPrice="";
   function draw(){
     const top=(list,key)=>list.filter(x=>key(x)>0).sort((a,b)=>key(b)-key(a)||a.name.localeCompare(b.name)).slice(0,3);
     const players=top(db.players.filter(p=>p.status==="sold"),p=>p.bid);
-    const spend=top(db.teams,t=>t.spent), squad=top(db.teams,t=>t.players.length);
-    const html=
-      card("--gold",players[0]?cash(players[0].bid):"—","Highest price",players.map(p=>({name:p.name,img:p.photo,val:cash(p.bid)})))+
-      card("--cyan",spend[0]?cash(spend[0].spent):"—","Big spenders",spend.map(t=>({name:t.name,img:logo(t),val:cash(t.spent)})))+
-      card("--lime",squad[0]?squad[0].players.length:"—","Biggest squads",squad.map(t=>({name:t.name,img:logo(t),val:t.players.length+" players"})));
+    const perf=(color,key,title,unit)=>{
+      const get=p=>Number(p.stats?.[key])||0, list=top(db.players,get);
+      return card(color,list[0]?get(list[0]):"—",title,list.map(p=>({name:p.name,img:p.photo,val:get(p)+" "+unit})));
+    };
+    const html=(session.role==="admin"?'<button class="btn" id="statBtn">UPDATE MATCH STATS</button>':"")+
+      perf("--lime","goals","Most goals","goals")+
+      perf("--cyan","motm","Most MOTM","MOTM")+
+      perf("--red","hat","Most hat-tricks","hat-tricks")+
+      perf("--cyan","assists","Most assists","assists")+
+      perf("--lime","clean","Most clean sheets","clean sheets");
     if(html!==last)box.innerHTML=last=html;
+    const price=card("--gold",players[0]?cash(players[0].bid):"—","Highest price",players.map(p=>({name:p.name,img:p.photo,val:cash(p.bid)})));
+    if(price!==lastPrice)priceBox.innerHTML=lastPrice=price;
   }
+  // admin: player er match stats likhbe
+  const FIELDS=[["goals","GOALS"],["assists","ASSISTS"],["motm","MAN OF THE MATCH"],["hat","HAT-TRICKS"],["clean","CLEAN SHEETS"]];
+  const pop=document.createElement("div");
+  pop.style.cssText="display:none;position:fixed;inset:0;background:rgba(0,0,0,.75);z-index:50;align-items:center;justify-content:center;padding:16px";
+  pop.innerHTML='<div class="card" style="width:100%;max-width:400px;max-height:90vh;overflow:auto;padding:20px"><h3>MATCH STATS (season total)</h3><div class="field"><label>PLAYER</label><select id="stWho"></select></div>'+
+    FIELDS.map(([k,l])=>`<div class="field"><label>${l}</label><input id="st_${k}" type="number" min="0" step="1"></div>`).join("")+
+    '<button class="btn" id="stSave">SAVE</button> <button class="btn secondary" id="stClose">CLOSE</button></div>';
+  document.body.appendChild(pop);
+  const who=()=>db.players.find(p=>p.id===Number($("stWho").value));
+  const fill=()=>FIELDS.forEach(([k])=>$("st_"+k).value=who()?.stats?.[k]||0);
+  box.addEventListener("click",e=>{
+    if(e.target.id!=="statBtn"||!adminOnly())return;
+    if(!db.players.length)return msg("No players yet");
+    $("stWho").innerHTML=[...db.players].sort((a,b)=>a.name.localeCompare(b.name)).map(p=>`<option value="${p.id}">${esc(p.name)}</option>`).join("");
+    fill();pop.style.display="flex";
+  });
+  $("stWho").onchange=fill;
+  $("stClose").onclick=()=>pop.style.display="none";
+  $("stSave").onclick=()=>{
+    const p=who();
+    if(!adminOnly()||!p)return;
+    p.stats=Object.fromEntries(FIELDS.map(([k])=>[k,Math.max(0,Math.floor(Number($("st_"+k).value)||0))]));
+    persist();msg(p.name+" stats saved");
+  };
   new MutationObserver(draw).observe(document.getElementById("budgetGrid"),{childList:true});
   draw();
 })();
