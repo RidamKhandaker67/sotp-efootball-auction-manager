@@ -1178,17 +1178,18 @@ window.deselectPlayer=function(){
   // match tile: upore matchday ar date, majhe logo VS logo
   const opened=new Set();
   document.addEventListener("toggle",e=>{const d=e.target;if(d.dataset?.fx)opened[d.open?"add":"delete"](d.dataset.fx)},true);
+  const nth=m=>{const n=all().filter(x=>x.label===m.label).findIndex(x=>x.id===m.id)+1;return n+(["st","nd","rd"][n-1]||"th")};
   const head=(m,status)=>{
     const played=(m.score||[]).some(Boolean);
     const side=(id,k)=>{
       const t=teamBy(id);
-      return '<div class="fxr-side'+(k?' away':'')+'">'+logo(t)+'<div class="fxr-name"><b>'+esc(t?.name||"—")+'</b><span>'+(k?"Away":"Home")+' | '+esc(m.label)+'</span></div></div>';
+      return '<div class="fxr-side'+(k?' away':'')+'">'+logo(t)+'<div class="fxr-name"><b>'+esc(t?.name||"—")+'</b><span>'+esc(m.label)+' | Match '+nth(m)+'</span></div></div>';
     };
     return '<div class="fxr">'+side(m.a,0)+'<div class="fxr-mid"><b>'+(played?wins(m,0)+' - '+wins(m,1):esc(String(timeOf(0)).split("-")[0]))+'</b><span>'+esc(dates(m)[0]||"Date TBA")+'</span><small>'+status+'</small></div>'+side(m.b,1)+'</div>';
   };
   const state=(m,idle)=>full(m)?(winner([m])?tn(winner([m]))+" won":"Draw"):idle;
   const card=m=>'<div class="item fxt '+(full(m)?"m-done":"m-open")+'">'+
-    head(m,state(m,m.pairs?.length?"Lineup locked":"Upcoming"))+
+    head(m,state(m,""))+
     subBox(m)+
     scoreBox(m)+
     '<details data-fx="'+m.id+'"'+(opened.has(m.id)?' open':'')+'><summary>Match details</summary>'+schedule(m)+
@@ -1528,7 +1529,7 @@ window.deselectPlayer=function(){
     showPubPlayers();
     const f=db.fix||{},list=[...(f.league||[]),...(f.semi||[]),...(f.final||[])],days={};
     list.forEach(m=>(days[m.label]=days[m.label]||[]).push(m));
-    const row=m=>'<div class="item fxt '+(full(m)?"m-done":"m-open")+'">'+head(m,state(m,"Upcoming"))+'</div>';
+    const row=m=>'<div class="item fxt '+(full(m)?"m-done":"m-open")+'">'+head(m,state(m,""))+'</div>';
     const html=table()+'<div class="card" style="padding:16px"><h3>FIXTURES</h3><div class="fxnav">'+[["all","ALL"],["open","UNFINISHED"],["done","FINISHED"]].map(([v,t])=>'<button class="sub" data-pf="'+v+'">'+t+'</button>').join("")+'</div>'+
       (list.length?Object.entries(days).map(([label,ms])=>'<div class="day"><h4 style="margin:16px 0 8px;color:var(--cyan)">'+esc(label)+'</h4><div class="list">'+ms.map(row).join("")+'</div></div>').join(""):'<span class="muted">Fixture not generated yet.</span>')+'</div>';
     if(html!==shownPub){shownPub=html;pubFix.innerHTML=html}
@@ -2500,6 +2501,31 @@ body #tabs .tab{white-space:nowrap}
 .fxr-name b{font-size:12px;padding:8px 5px}
 .fxr-name span{font-size:9px;padding:4px}
 .fxr-mid b{font-size:17px}
+}
+</style>
+<!-- FIXTURE: screenshot er moto -->
+<style>
+:is(#fixPage,#publicFix) .list:has(>.fxt){gap:0;padding:18px 14px;border-radius:12px;background:radial-gradient(ellipse at 60% 40%,#3b1d7a,transparent 70%),#1c0f45}
+:is(#fixPage,#publicFix) .item.fxt{background:none;border:0;border-radius:0;padding:18px 0;color:#fff}
+.fxr{max-width:920px;margin:auto;grid-template-columns:minmax(0,1fr) 180px minmax(0,1fr);gap:10px}
+.fxr-side{gap:16px}
+.fxt .fxr .lu-face,.fxt .fxr .lu-pic{width:104px;height:104px;border-radius:0;box-shadow:none}
+.fxr-name,.away .fxr-name{text-align:left;border-radius:4px;padding:0 0 8px;background:linear-gradient(135deg,#6a2fd0,#3b4fc4)}
+.away .fxr-name{background:linear-gradient(135deg,#3b4fc4,#6a2fd0)}
+.fxr-name b{min-height:72px;display:flex;align-items:center;padding:10px 18px;font-size:21px;line-height:1.2}
+.fxr-name span{margin:0 8px;border-radius:3px;padding:6px 12px;color:#fff;text-transform:uppercase;background:linear-gradient(90deg,#d438f5,#4d7cff)}
+.away .fxr-name span{background:linear-gradient(90deg,#d438f5,#4d7cff)}
+.fxr-mid b{font-size:42px;line-height:1.1;color:#fff}
+.fxr-mid span{color:#cfc4f5;font-size:12px}
+.fxt details{font-size:12px}
+.fxt summary{color:#cfc4f5;font-size:11px}
+@media(max-width:800px){
+.fxr{grid-template-columns:minmax(0,1fr) 82px minmax(0,1fr);gap:6px}
+.fxr-side,.fxr-side.away{gap:8px}
+.fxt .fxr .lu-face,.fxt .fxr .lu-pic{width:64px;height:64px}
+.fxr-name b{min-height:50px;justify-content:center;text-align:center;font-size:12px;padding:6px}
+.fxr-name span{font-size:8px;padding:4px;text-align:center;margin:0 5px}
+.fxr-mid b{font-size:20px}
 }
 </style>
 </body></html>
