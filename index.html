@@ -1019,6 +1019,12 @@ window.deselectPlayer=function(){
       m.score[i]=[c[0].v.a,c[0].v.b];
       changed=true;
     }));
+    all().forEach(m=>{
+      if(m.motm||!m.pairs?.length||!full(m))return;
+      const ids=new Set(m.pairs.flat());
+      const got=new Set(m.pairs.flatMap((p,i)=>claims(m,i).map(c=>c.v.motm)).filter(x=>ids.has(x)));
+      if(got.size===1){m.motm=[...got][0];changed=true}
+    });
     if(changed&&session.role==="admin")setTimeout(()=>{auto();persist()},0);
   }
   // admin score muche dile ba notun draw korle purono submit-o muche jay
@@ -1079,9 +1085,19 @@ window.deselectPlayer=function(){
     const input=(i,k)=>'<input type="number" min="0" max="99" id="sc'+k+i+'" style="width:52px;padding:6px;text-align:center;background:#0b0819;color:var(--txt);border:1px solid var(--line)">';
     box.innerHTML='<div class="card" style="width:100%;max-width:560px;max-height:90vh;overflow:auto;padding:20px"><h3>SUBMIT SCORE</h3><small>Fill only the duels already played. If another player played for your team, choose him from the list. You cannot change it after submitting.</small>'+
       list.map((p,i)=>'<div style="display:grid;grid-template-columns:1fr auto auto 1fr;gap:6px;align-items:center;margin-top:8px"><span style="text-align:right;min-width:0">'+player(p,i,0)+'</span>'+input(i,"a")+input(i,"b")+'<span style="min-width:0">'+player(p,i,1)+'</span></div>').join("")+
+      '<div class="field" style="margin-top:12px"><label>MAN OF THE MATCH</label><select id="scMotm"></select></div>'+
       '<div style="margin-top:14px"><button class="btn green" id="scGo">SUBMIT</button> <button class="btn secondary" id="dNo">CANCEL</button></div></div>';
     box.style.display="flex";
     $("dNo").onclick=()=>box.style.display="none";
+    // MOTM list: dui team er player, substitute bodlale list-o bodlay
+    const motmList=()=>{
+      const keep=$("scMotm").value,ids=new Set(m.pairs.flat());
+      list.forEach((p,i)=>{const c=Number($("scp"+i)?.value);if(c){ids.delete(p[mine]);ids.add(c)}});
+      $("scMotm").replaceChildren(new Option("Select a player",""),...[...ids].map(x=>new Option(db.players.find(q=>q.id===x)?.name||"—",x)));
+      $("scMotm").value=ids.has(Number(keep))?keep:"";
+    };
+    motmList();
+    list.forEach((p,i)=>{const el=$("scp"+i);if(el)el.onchange=motmList});
     $("scGo").onclick=async()=>{
       const out=[],used=new Set(),line=m.pairs.map(p=>p[mine]);
       for(let i=0;i<list.length;i++){
@@ -1102,11 +1118,18 @@ window.deselectPlayer=function(){
         out.push([pair.join("-"),v]);
       }
       if(!out.length)return alert("Enter at least one score");
+      const best=Number($("scMotm").value)||0;
+      if(!best&&out.length===list.length)return alert("Select the Man of the Match");
+      if(best)out.forEach(x=>x[1].motm=best);
       if(!confirm("Submit "+out.length+" score(s)? You cannot change them later."))return;
       const key=id+"/"+slug(t);
       $("scGo").disabled=true;
       try{
-        if(window.liveMode)for(const [duel,v] of out)await firebase.database().ref("result/"+key+"/"+duel).set(v);
+        if(window.liveMode)for(const [duel,v] of out){
+          const ref=firebase.database().ref("result/"+key+"/"+duel);
+          try{await ref.set(v)}
+          catch(e){if(!v.motm)throw e;const {motm,...rest}=v;await ref.set(rest);alert("Score sent, but MOTM was blocked by the Firebase rules. Tell the admin.")}
+        }
         else{db.result=Object.assign({},db.result);db.result[key]=Object.assign({},db.result[key],Object.fromEntries(out));persist()}
       }catch(e){$("scGo").disabled=false;return alert("Could not submit: "+(e.code||e.message))}
       box.style.display="none";render();msg("Score updated");
