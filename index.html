@@ -1666,7 +1666,7 @@ window.deselectPlayer=function(){
 // team logo slideshow + SIGN IN chaple login box upore ashbe
 (function(){
   const css=document.createElement("style");
-  css.textContent="#logoShow{overflow:hidden;margin:0 0 18px}#logoShow .track{display:flex;width:max-content;animation:logoSlide 24s linear infinite}#logoShow .track:hover{animation-play-state:paused}#logoShow .track>div{flex:none;width:130px;margin-right:12px;text-align:center;font-size:11px;font-weight:700;padding:10px 4px;border:1px solid var(--line);border-radius:10px;background:var(--panel)}#logoShow img,#logoShow i{width:72px;height:72px;object-fit:contain;display:grid;place-items:center;margin:0 auto 6px;font-style:normal;font-size:24px;color:var(--cyan)}@keyframes logoSlide{to{transform:translateX(-50%)}}";
+  css.textContent="#logoShow{overflow:hidden;margin:0 0 18px}#logoShow .track{display:flex;width:max-content;animation:logoSlide 24s linear infinite}#logoShow .track:hover{animation-play-state:paused}#logoShow .track>div{flex:none;width:130px;margin-right:12px;text-align:center;font-size:11px;font-weight:700;padding:10px 4px;border:0;border-radius:10px;background:none}#logoShow img,#logoShow i{width:72px;height:72px;object-fit:contain;display:grid;place-items:center;margin:0 auto 6px;font-style:normal;font-size:24px;color:var(--cyan)}@keyframes logoSlide{to{transform:translateX(-50%)}}";
   document.head.appendChild(css);
   const card=$("loginView"),app=$("appView"),out=$("logoutBtn"),role=$("roleLabel");
   const show=document.createElement("div");
@@ -2580,7 +2580,7 @@ body :is(#fixPage,#publicFix) .list:has(>.fxt){background:none;border:0;box-shad
   }
   document.addEventListener("load",e=>{
     const i=e.target;
-    if(i.tagName!=="IMG"||!i.closest(".fxr")||i.src.startsWith("data:image/png;base64")&&i.dataset.cut)return;
+    if(i.tagName!=="IMG"||!i.closest(".fxr,#logoShow,#logoSlide,#bgShow,.brand")||i.src.startsWith("data:image/png;base64")&&i.dataset.cut)return;
     const src=i.src;
     if(!cache.has(src)){
       let out=null;
@@ -2622,22 +2622,10 @@ body div[style*="position: fixed"]>.card{background:rgba(22,20,40,.95)}
 (function(){
   const box=document.createElement("div");box.id="bgShow";box.setAttribute("aria-hidden","true");
   document.body.prepend(box);
-  const imgs=[new Image(),new Image()];imgs.forEach(i=>{i.alt="";box.appendChild(i)});
-  const broken=new Set();let n=0,front=0;
-  const list=()=>["sotplogo.png"].concat(db.teams.map(t=>t.logo||t.name.toLowerCase().replace(/[^a-z0-9]/g,"")+".png")).filter(x=>!broken.has(x));
-  function next(){
-    const all=list();
-    if(!all.length)return;
-    const src=all[n++%all.length],probe=new Image();
-    probe.onload=()=>{
-      const back=1-front;
-      imgs[back].src=src;imgs[back].classList.add("on");imgs[front].classList.remove("on");front=back;
-    };
-    probe.onerror=()=>{broken.add(src);next()};
-    probe.src=src;
-  }
-  next();
-  setInterval(()=>{if(!document.hidden)next()},5000);
+  const img=new Image();img.alt="";
+  img.onload=()=>img.classList.add("on");
+  box.appendChild(img);
+  img.src="sotplogo.png";
 })();
 </script>
 </body></html>
