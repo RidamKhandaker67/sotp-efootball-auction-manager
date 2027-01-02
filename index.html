@@ -2362,7 +2362,7 @@ body #tabs .tab{white-space:nowrap}
 #logoSlide .one{display:flex;align-items:center;gap:10px;padding:0 28px;font-weight:700;white-space:nowrap}
 #logoSlide img{height:52px;width:52px;object-fit:contain}
 @keyframes slide{to{transform:translateX(-50%)}}
-main:has(#appView:not(.hidden)) #logoSlide{display:none}
+#logoSlide{display:none}
 </style>
 <script>
 (function(){
@@ -2416,6 +2416,50 @@ main:has(#appView:not(.hidden)) #logoSlide{display:none}
     t.players=old;
     return result;
   };
+})();
+</script>
+<!-- TOP STATISTICS -->
+<style>
+#topPlayer{display:none}
+#topStats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin:0 0 14px}
+.tcard{--a:var(--gold);border:1px solid var(--line);border-radius:14px;overflow:hidden;text-align:center;background:radial-gradient(circle at 50% 18%,color-mix(in srgb,var(--a) 20%,transparent),transparent 45%),var(--panel)}
+.tcard .ribbon{display:inline-block;float:left;padding:9px 34px 9px 14px;background:var(--a);color:#0b0a18;font-weight:800;clip-path:polygon(0 0,100% 0,calc(100% - 22px) 100%,0 100%)}
+.tcard h3{clear:both;margin:0;padding:18px 10px 14px;font-size:13px;text-transform:uppercase}
+.tcard h3 b{display:block;font-size:19px;color:var(--a)}
+.tcard .row{display:flex;align-items:center;gap:10px;padding:8px 16px;text-align:left}
+.tcard .row:last-child{padding-bottom:16px}
+.tcard .pic{position:relative;overflow:hidden;flex:none;width:38px;height:44px;border-radius:8px;background:var(--line);display:grid;place-items:center}
+.tcard .pic img{width:100%;height:100%;object-fit:cover}
+.tcard .pic img.regcard{position:absolute;max-width:none;width:433.33%;height:468.65%;left:-297.62%;top:-273.46%;object-fit:fill}
+.tcard .who{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:700}
+.tcard .val{color:var(--a);font-weight:800;white-space:nowrap}
+.tcard .none{padding:10px 16px 22px;color:var(--muted)}
+@media(max-width:1100px){#topStats{grid-template-columns:1fr}}
+</style>
+<script>
+(function(){
+  const box=document.createElement("section");box.id="topStats";
+  document.querySelector("#appView .stats").after(box);
+  box.addEventListener("load",e=>{
+    const i=e.target;
+    i.classList.toggle("regcard",Math.abs(i.naturalWidth/i.naturalHeight-1638/2048)<0.005);
+  },true);
+  const logo=t=>t.logo||t.name.toLowerCase().replace(/[^a-z0-9]/g,"")+".png";
+  const card=(color,badge,title,rows)=>`<div class="tcard" style="--a:var(${color})"><span class="ribbon">🏆 ${badge}</span><h3>Top 3<b>${title}</b></h3>${
+    rows.map((r,i)=>`<div class="row"><div class="pic">${r.img?`<img src="${esc(r.img)}" alt="" onerror="this.remove()">`:"⚽"}</div><span class="who">${i+1}. ${esc(r.name)}</span><span class="val">${r.val}</span></div>`).join("")||'<div class="none">Auction shuru hole ekhane dekhabe</div>'}</div>`;
+  let last="";
+  function draw(){
+    const top=(list,key)=>list.filter(x=>key(x)>0).sort((a,b)=>key(b)-key(a)||a.name.localeCompare(b.name)).slice(0,3);
+    const players=top(db.players.filter(p=>p.status==="sold"),p=>p.bid);
+    const spend=top(db.teams,t=>t.spent), squad=top(db.teams,t=>t.players.length);
+    const html=
+      card("--gold",players[0]?cash(players[0].bid):"—","Highest price",players.map(p=>({name:p.name,img:p.photo,val:cash(p.bid)})))+
+      card("--cyan",spend[0]?cash(spend[0].spent):"—","Big spenders",spend.map(t=>({name:t.name,img:logo(t),val:cash(t.spent)})))+
+      card("--lime",squad[0]?squad[0].players.length:"—","Biggest squads",squad.map(t=>({name:t.name,img:logo(t),val:t.players.length+" players"})));
+    if(html!==last)box.innerHTML=last=html;
+  }
+  new MutationObserver(draw).observe(document.getElementById("budgetGrid"),{childList:true});
+  draw();
 })();
 </script>
 </body></html>
