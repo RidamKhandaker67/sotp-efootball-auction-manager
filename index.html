@@ -1288,6 +1288,7 @@ window.deselectPlayer=function(){
     (session.role==="admin"&&full(m)?'<button class="btn secondary" style="margin-top:8px" onclick="scoreMatch(\''+m.id+'\')">EDIT SCORE</button>':"")+
     (m.pairs?.length?' <button class="btn" style="margin-top:8px" onclick="viewLineup(\''+m.id+'\')">LINEUP</button>':"")+
     (m.pairs?.length?' <button class="btn secondary" style="margin-top:8px" onclick="matchCard(\''+m.id+'\')">COPY LINEUP TEXT</button>':"")+
+    (session.role==="admin"&&(m.pairs?.length||[m.a,m.b].map(teamBy).some(t=>t&&sent(m.id,t)))?' <button class="btn red" style="margin-top:8px" onclick="cancelMatch(\''+m.id+'\')">CANCEL MATCH</button>':"")+
     (full(m)?' <button class="btn green" style="margin-top:8px" onclick="scoreCard(\''+m.id+'\')">DOWNLOAD SCORE CARD</button>':"")+
     '</div>';
   const wins=(m,s)=>(m.score||[]).filter(g=>g&&g[s]>g[1-s]).length;
@@ -1340,6 +1341,27 @@ window.deselectPlayer=function(){
       live.score=score;live.motm=Number($("sMotm").value)||0;auto();
       box.style.display="none";persist();msg("Score saved");
     };
+  };
+  // match cancel: squad, draw, score muche match abar notun
+  window.cancelMatch=async function(id){
+    if(!adminOnly())return;
+    const m=all().find(x=>x.id===id);
+    if(!m||!confirm("Cancel this match? Squads, lineup and score of this match will be erased."))return;
+    const keys=[m.a,m.b].map(teamBy).filter(Boolean).map(t=>id+"/"+slug(t));
+    try{
+      if(window.liveMode){
+        for(const [path,store] of [["lineup",got],["result",res],["change",chg]])
+          for(const k of keys)if(store[k])await firebase.database().ref(path+"/"+k).remove();
+      }else keys.forEach(k=>["lineup","result","change"].forEach(n=>{if(db[n])delete db[n][k]}));
+    }catch(e){return alert("Could not cancel: "+(e.code||e.message))}
+    const f=fx(),live=all().find(x=>x.id===id);
+    if(!live)return;
+    const played=l=>(l||[]).some(x=>(x.score||[]).some(Boolean));
+    // ei match er upor toiri howa, ekhono na khela porer round muche jay
+    if((f.league||[]).includes(live)&&f.league.every(full)&&!played(f.semi)){f.semi=[];f.final=[]}
+    if((f.semi||[]).includes(live)&&!played(f.final))f.final=[];
+    live.pairs=[];live.score=null;live.motm=0;delete live.keyAt;
+    persist();msg("Match cancelled");
   };
   // duels won, tarpor goals diye winner; shoman hole 0
   const winner=list=>{
@@ -1928,7 +1950,7 @@ window.deselectPlayer=function(){
     ["auction","Auction (select, bid, sold, unsold, wheel)","#adminAuctionActions,#bidPanel,#spinBtn,#useBtn,#availableList button,#timerBox button"],
     ["players","Players (add, edit, delete)","#playersPage .adminOnly,#playersTable button"],
     ["teams","Teams (create, edit, delete)","#teamsPage .adminOnly,[onclick^=editTeam],[onclick^=deleteTeam],[onclick^=editSquad]"],
-    ["draw","Fixture and player draw","[onclick^=make],[onclick^=addSecond],[onclick^=drawMatch]"],
+    ["draw","Fixture and player draw","[onclick^=make],[onclick^=addSecond],[onclick^=drawMatch],[onclick^=cancelMatch]"],
     ["score","Score, match settings, sub/swap","[onclick^=matchSettings],[onclick^=scoreMatch],[onclick^=subSwap]"],
     ["history","Clear auction history","[onclick^=clearHistory]"],
     ["settings","Admin settings and backup",".tab[data-page=settingsPage],#settingsPage,#adminTools"],
