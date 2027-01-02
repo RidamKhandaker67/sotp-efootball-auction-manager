@@ -2354,4 +2354,68 @@ body #tabs .tab{white-space:nowrap}
   };
 })();
 </script>
+<!-- LOGO SLIDER + SORTING -->
+<style>
+#logoSlide{overflow:hidden;margin:0 0 14px;padding:10px 0;border:1px solid var(--line);border-radius:14px;background:var(--panel)}
+#logoSlide .track{display:flex;width:max-content;animation:slide 25s linear infinite}
+#logoSlide:hover .track{animation-play-state:paused}
+#logoSlide .one{display:flex;align-items:center;gap:10px;padding:0 28px;font-weight:700;white-space:nowrap}
+#logoSlide img{height:52px;width:52px;object-fit:contain}
+@keyframes slide{to{transform:translateX(-50%)}}
+main:has(#appView:not(.hidden)) #logoSlide{display:none}
+</style>
+<script>
+(function(){
+  const box=document.createElement("div");box.id="logoSlide";
+  document.querySelector("main").prepend(box);
+  let last="";
+  function slider(){
+    const list=[{name:"Saints of the Pitch",src:"sotplogo.png"}].concat(
+      [...db.teams].sort((a,b)=>a.name.localeCompare(b.name)).map(t=>({name:t.name,src:t.logo||t.name.toLowerCase().replace(/[^a-z0-9]/g,"")+".png"})));
+    const key=JSON.stringify(list);
+    if(key===last)return;last=key;
+    const set=list.map(x=>`<div class="one"><img src="${esc(x.src)}" alt="" onerror="this.remove()"><span>${esc(x.name)}</span></div>`).join("");
+    // dui bar bhora, jate faka na thake
+    const half=set.repeat(Math.max(1,Math.ceil(8/list.length)));
+    box.innerHTML='<div class="track">'+half+half+'</div>';
+  }
+
+  const az=(a,b)=>a.localeCompare(b,undefined,{sensitivity:"base"});
+  const name=el=>(el.querySelector("strong,b")||el).textContent.trim();
+  const order={AVAILABLE:0,SOLD:1,UNSOLD:2};
+  const status=r=>order[r.querySelector(".tag")?.textContent.trim()]??3;
+  function watch(id,sort){
+    const el=document.getElementById(id);
+    const ob=new MutationObserver(run);
+    function run(){
+      ob.disconnect();sort(el);slider();
+      ob.observe(el,{childList:true,subtree:true});
+    }
+    run();
+  }
+  const arrange=(parent,compare)=>[...parent.children].sort(compare).forEach(c=>parent.appendChild(c));
+  const byName=(a,b)=>az(name(a),name(b));
+  // Player details: status onujayi (Available, Sold, Unsold), tar vitore A-Z
+  watch("playersTable",el=>arrange(el,(a,b)=>status(a)-status(b)||byName(a,b)));
+  // onno jaygay A-Z
+  watch("availableList",el=>arrange(el,byName));
+  watch("budgetGrid",el=>arrange(el,byName));
+  watch("teamDetails",el=>{
+    el.querySelectorAll(":scope>.item>.list").forEach(l=>arrange(l,byName));
+    arrange(el,byName);
+  });
+  watch("loginTeam",()=>{});
+
+  // squad image eo A-Z
+  const dl=window.downloadSquad;
+  if(dl)window.downloadSquad=function(id){
+    const t=teamBy(id),old=t.players;
+    const n=i=>db.players.find(p=>p.id===i)?.name||"";
+    t.players=[...old].sort((a,b)=>az(n(a),n(b)));
+    const result=dl(id);
+    t.players=old;
+    return result;
+  };
+})();
+</script>
 </body></html>
