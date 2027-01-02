@@ -878,9 +878,17 @@ window.deselectPlayer=function(){
     });
     const ok=groups.every((g,k)=>g.length===ROLES[k][1]);
     const need=KEYS[Number(el.dataset.side)],held=groups.map(g=>g.filter(id=>keys.includes(id)).length);
+    // group ba key full hole ar select kora jabe na
+    el.querySelectorAll("[data-p]").forEach(row=>{
+      const sel=row.querySelector("select"),key=row.querySelector("input");
+      [...sel.options].forEach(o=>o.disabled=o.value!==""&&o.value!==sel.value&&groups[o.value].length>=ROLES[o.value][1]);
+      key.disabled=sel.value===""||(!key.checked&&held[sel.value]>=need[sel.value]);
+    });
     el.querySelector(".rp-count").textContent=ROLES.map(([n,c],k)=>n+": "+groups[k].length+"/"+c+", 🔑 "+held[k]+"/"+need[k]).join("  •  ");
     return {groups,players:groups.flat(),keys,ok,keyOk:held.every((h,k)=>h===need[k])};
   }
+  // group bodlale oi player er key tick uthe jay
+  const pickerChange=(el,e)=>{if(e.target.tagName==="SELECT")e.target.closest("[data-p]").querySelector("input").checked=false;return readPicker(el)};
   // key duel er sathe thake, tai sub/swap holeo protita duel e ekta key
   const hasKey=(m,i,k)=>(m.keyAt||keySide)[i]===k;
 
@@ -898,7 +906,7 @@ window.deselectPlayer=function(){
     box.innerHTML='<div class="card" style="width:100%;max-width:560px;max-height:90vh;overflow:auto;padding:20px"><h3>STAR, MIDNIGHT, LATE NIGHT AND KEY</h3>'+col(0,m.a)+col(1,m.b)+'<button class="btn" id="dGo">RANDOM DRAW</button> <button class="btn secondary" id="dNo">CANCEL</button></div>';
     box.style.display="flex";
     const pickers=[...box.querySelectorAll(".rp")];
-    pickers.forEach(el=>{el.onchange=()=>readPicker(el);readPicker(el)});
+    pickers.forEach(el=>{el.onchange=e=>pickerChange(el,e);readPicker(el)});
     $("dNo").onclick=()=>box.style.display="none";
     $("dGo").onclick=()=>{
       if(all().find(z=>z.id===id)?.pairs?.length)return msg("Lineup is locked");
@@ -1118,7 +1126,7 @@ window.deselectPlayer=function(){
       rolePicker(t.id,side,null)+'</div><button class="btn green" id="sqGo">SUBMIT</button> <button class="btn secondary" id="dNo">CANCEL</button></div>';
     box.style.display="flex";
     const picker=box.querySelector(".rp");
-    const count=()=>{const v=readPicker(picker);$("sqGo").disabled=!v.ok||!v.keyOk};
+    const count=e=>{const v=e?pickerChange(picker,e):readPicker(picker);$("sqGo").disabled=!v.ok||!v.keyOk};
     picker.onchange=count;
     count();
     $("dNo").onclick=()=>box.style.display="none";
