@@ -67,7 +67,7 @@ function importData(e){if(!adminOnly())return;let f=e.target.files[0];if(!f)retu
 function resetAll(){if(!adminOnly()||!confirm("This deletes all current teams, players and history. Continue?"))return;db=JSON.parse(JSON.stringify(seed));persist();updateLoginTeams();msg("All demo data reset.")}
 updateLoginTeams();
 </script>
-<script src="sotp.js?v=3"></script>
+<script src="sotp.js?v=5"></script>
 <script>
 (function(){
   let MIN=7, MAX=10; const BASE=1000, BUDGET=100000, STEPS=[500,1000,5000];
@@ -141,7 +141,7 @@ updateLoginTeams();
 })();
 </script>
 <script src="firebase-config.js"></script>
-<script src="live.js?v=11"></script>
+<script src="live.js?v=12"></script>
 <style>
 .player-stage{grid-template-columns:190px 1fr}.photo{width:190px;height:220px;position:relative}
 .photo img.regcard{position:absolute;max-width:none;width:433.33%;height:468.65%;left:-297.62%;top:-273.46%;object-fit:fill}
@@ -258,7 +258,7 @@ document.getElementById("activePhoto").addEventListener("load",e=>{
 <script>
 // OUT: oi team current player er jonno ar bid korte parbe na
 (function(){
-  const slug=t=>t.name.toLowerCase().replace(/[^a-z0-9]/g,"");
+  const slug=t=>t.name.toLowerCase().replace(/[^a-z0-9]/g,"").replace("velvetharriers","valvetharriers");
   const outs=()=>window.liveMode?(window.liveOut||{}):(db.out||{});
   window.isOut=(p,t)=>!!(p&&t)&&outs()[slug(t)]===p.id;
   const myTeam=()=>teamBy(session.role==="owner"?session.team:Number($("bidTeam").value));
@@ -381,7 +381,7 @@ window.deselectPlayer=function(){
 <script>
 // admin: team ar player edit
 (function(){
-  const slug=n=>n.toLowerCase().replace(/[^a-z0-9]/g,"");
+  const slug=n=>n.toLowerCase().replace(/[^a-z0-9]/g,"").replace("velvetharriers","valvetharriers");
   const box=document.createElement("div");
   box.style.cssText="display:none;position:fixed;inset:0;background:rgba(0,0,0,.75);z-index:50;align-items:center;justify-content:center;padding:16px";
   document.body.appendChild(box);
@@ -939,7 +939,7 @@ window.deselectPlayer=function(){
   };
 
   // SQUAD SUBMIT: owner ekbar submit korbe, admin draw er somoy change korte parbe
-  const slug=t=>t.name.toLowerCase().replace(/[^a-z0-9]/g,"");
+  const slug=t=>t.name.toLowerCase().replace(/[^a-z0-9]/g,"").replace("velvetharriers","valvetharriers");
   const got={},res={},chg={},subs=[],paths=new Set();
   let who="";
   const bad=new Set();
@@ -1188,7 +1188,7 @@ window.deselectPlayer=function(){
       const i=new Image();i.crossOrigin="anonymous";i.onload=()=>ok(i);i.onerror=()=>ok(null);i.src=src;
       setTimeout(()=>ok(null),8000);
     });
-    const A=teamBy(m.a),B=teamBy(m.b),logo=t=>t&&(t.logo||t.name.toLowerCase().replace(/[^a-z0-9]/g,"")+".png");
+    const A=teamBy(m.a),B=teamBy(m.b),logo=t=>t&&(t.logo||t.name.toLowerCase().replace(/[^a-z0-9]/g,"").replace("velvetharriers","valvetharriers")+".png");
     const player=pid=>db.players.find(p=>p.id===pid);
     const [brand,la,lb,...faces]=await Promise.all([document.querySelector("header .logo img")?.getAttribute("src"),logo(A),logo(B),...m.pairs.flat().map(pid=>player(pid)?.photo)].map(load));
     const W=1080,star=m.motm?m.pairs.flat().indexOf(m.motm):-1,top=star<0?580:1010;
@@ -1456,7 +1456,7 @@ window.deselectPlayer=function(){
   document.body.appendChild(view);
   let open="";
   const face=(src,name,rank,key)=>'<span class="lu-face"><span class="lu-pic">'+(src?'<img src="'+esc(src).replace(/"/g,"&quot;")+'" alt="" onerror="this.parentNode.textContent=\'⚽\'">':esc((name||"?")[0]))+'</span>'+(rank?'<i class="lu-rank">'+esc(String(rank))+'</i>':"")+(key?'<i class="lu-key">'+key+'</i>':"")+'</span>';
-  const logo=t=>'<span class="lu-face big"><span class="lu-pic">'+(t?'<img src="'+(t.logo||t.name.toLowerCase().replace(/[^a-z0-9]/g,"")+".png")+'" alt="" onerror="this.parentNode.textContent=\'⚽\'">':"?")+'</span></span>';
+  const logo=t=>'<span class="lu-face big"><span class="lu-pic">'+(t?'<img src="'+(t.logo||t.name.toLowerCase().replace(/[^a-z0-9]/g,"").replace("velvetharriers","valvetharriers")+".png")+'" alt="" onerror="this.parentNode.textContent=\'⚽\'">':"?")+'</span></span>';
   function showLineup(){
     const m=all().find(x=>x.id===open);
     if(!m){view.style.display="none";open="";return}
@@ -1732,7 +1732,7 @@ window.deselectPlayer=function(){
       if(saved.ref){if(user.email!=="referee@sotp.app")return;await firebase.database().ref("state").once("value");$("loginRole").value="referee";const si=auth.signInWithEmailAndPassword;auth.signInWithEmailAndPassword=async()=>user;try{await login()}finally{auth.signInWithEmailAndPassword=si}openTab();return}
       await firebase.database().ref("state").once("value");
       const team=saved.role==="owner"&&teamBy(saved.team);
-      const name=team?team.name.toLowerCase().replace(/[^a-z0-9]/g,""):saved.role;
+      const name=team?team.name.toLowerCase().replace(/[^a-z0-9]/g,"").replace("velvetharriers","valvetharriers"):saved.role;
       if(user.email!==name+"@sotp.app")return;
       $("loginRole").value=saved.role;
       await updateLoginTeams();
@@ -1776,7 +1776,7 @@ window.deselectPlayer=function(){
   update();
   let drawn="";
   const logos=()=>{
-    const src=t=>t.logo||t.name.toLowerCase().replace(/[^a-z0-9]/g,"")+".png";
+    const src=t=>t.logo||t.name.toLowerCase().replace(/[^a-z0-9]/g,"").replace("velvetharriers","valvetharriers")+".png";
     const key=db.teams.map(t=>t.name+src(t)).join();
     if(key===drawn)return;
     drawn=key;
@@ -1920,7 +1920,7 @@ window.deselectPlayer=function(){
 /* referee login, referee access, ID lock */
 (function(){
   let perms = {}, locked = false, sent = "";
-  const slug = n => n.toLowerCase().replace(/[^a-z0-9]/g,"");
+  const slug = n => n.toLowerCase().replace(/[^a-z0-9]/g,"").replace("velvetharriers","valvetharriers");
   window.sotpCan = k => !!session.ref && perms[k] === true;
   $("loginRole").add(new Option("Referee", "referee"));
   // [key, label, what stays hidden from the referee without this access]
@@ -2061,7 +2061,7 @@ window.deselectPlayer=function(){
   }
   const opened=new Set();
   const avatar=id=>{
-    const p=player(id),t=teamBy(p?.team),logo=t&&(t.logo||t.name.toLowerCase().replace(/[^a-z0-9]/g,"")+".png");
+    const p=player(id),t=teamBy(p?.team),logo=t&&(t.logo||t.name.toLowerCase().replace(/[^a-z0-9]/g,"").replace("velvetharriers","valvetharriers")+".png");
     return '<span class="st-av"><span class="lu-pic">'+(p?.photo?'<img src="'+esc(p.photo)+'" alt="" onerror="this.parentNode.textContent=\'⚽\'">':esc(pname(id)[0]))+'</span>'+(logo?'<img class="st-badge" src="'+esc(logo)+'" alt="" onerror="this.remove()">':'')+'</span>';
   };
   const colors={pts:"--gold",g:"--lime",motm:"--cyan",hat:"--red",w:"--lime",cs:"--cyan",dhat:"--red",single:"--gold"};
@@ -2479,7 +2479,7 @@ body #tabs .tab{white-space:nowrap}
   let last="";
   function slider(){
     const list=[{name:"Saints of the Pitch",src:"sotplogo.png"}].concat(
-      [...db.teams].sort((a,b)=>a.name.localeCompare(b.name)).map(t=>({name:t.name,src:t.logo||t.name.toLowerCase().replace(/[^a-z0-9]/g,"")+".png"})));
+      [...db.teams].sort((a,b)=>a.name.localeCompare(b.name)).map(t=>({name:t.name,src:t.logo||t.name.toLowerCase().replace(/[^a-z0-9]/g,"").replace("velvetharriers","valvetharriers")+".png"})));
     const key=JSON.stringify(list);
     if(key===last)return;last=key;
     const set=list.map(x=>`<div class="one"><img src="${esc(x.src)}" alt="" onerror="this.remove()"><span>${esc(x.name)}</span></div>`).join("");

@@ -1,6 +1,6 @@
 (function(){
   const original = render;
-  const file = t => t.logo || t.name.toLowerCase().replace(/[^a-z0-9]/g,"") + ".png";
+  const file = t => t.logo || t.name.toLowerCase().replace(/[^a-z0-9]/g,"").replace("velvetharriers","valvetharriers") + ".png";
   function add(el){
     const t = db.teams.find(x => x.name === el.textContent.trim());
     if(!t) return;
@@ -79,7 +79,7 @@
       const t = db.teams.find(x => x.name === el.textContent.trim());
       if(!t) return;
       const img = new Image();
-      img.src = t.logo || t.name.toLowerCase().replace(/[^a-z0-9]/g,"") + ".png";
+      img.src = t.logo || t.name.toLowerCase().replace(/[^a-z0-9]/g,"").replace("velvetharriers","valvetharriers") + ".png";
       img.style.cssText = "width:28px;height:28px;object-fit:contain;vertical-align:middle;margin-right:7px";
       img.onerror = () => img.remove();
       el.prepend(img);
@@ -117,7 +117,7 @@ document.addEventListener("click", e => {
 (function(){
   const demo = ["Thunder FC","Shadow United","Velocity XI","Elite Strikers"];
   if(!db.teams.every(t => demo.includes(t.name))) return;
-  const names = ["AB WARRIORS","AURA FARMER","GOAT7","DARK EMPIRE","TEAM ALPHA","VALVET HARRIERS"];
+  const names = ["AB WARRIORS","AURA FARMER","GOAT7","DARK EMPIRE","TEAM ALPHA","VELVET HARRIERS"];
   db.teams = names.map((name,i) => ({id:i+1, name, owner:"Owner 0"+(i+1), pin:"0000", budget:1000000, spent:0, players:[]}));
   db.players = db.players.filter(p => ![101,102,103].includes(p.id)).map(p => Object.assign(p, {status:"available", team:null, bidTeam:null, bid:p.base}));
   db.settings = {name:"SAINTS OF THE PITCH", increment:10000};
@@ -135,10 +135,11 @@ document.addEventListener("click", e => {
     "GOAT7": "IMTIAZ HOSSAIN AMAN",
     "DARK EMPIRE": "FAYEZ GONI",
     "TEAM ALPHA": "SHAHRIAR HRIDOY",
-    "VALVET HARRIERS": "AKTAR HOSSAIN"
+    "VELVET HARRIERS": "AKTAR HOSSAIN"
   };
   const draw = render;
   render = function(){
+    db.teams.forEach(t => { if(t.name === "VALVET HARRIERS") t.name = "VELVET HARRIERS"; });
     db.teams.forEach(t => { if(captains[t.name] && !t.cap && !t.captain) t.owner = captains[t.name]; });
     draw();
     if(session.role === "owner"){
@@ -165,7 +166,9 @@ document.addEventListener("click", e => {
     if(t) o.textContent = t.name + " • " + t.owner;
   });
   updateLoginTeams = async function(){
+    db.teams.forEach(t => { if(t.name === "VALVET HARRIERS") t.name = "VELVET HARRIERS"; });
     await fill();
+    db.teams.forEach(t => { if(t.name === "VALVET HARRIERS") t.name = "VELVET HARRIERS"; });
     
     db.teams.forEach(t => { if(captainNames[t.name] && !t.cap && !t.captain) t.owner = captainNames[t.name]; });
     label();

@@ -11,7 +11,7 @@
   firebase.initializeApp(cfg);
   window.liveMode = true;
   const auth = firebase.auth(), base = firebase.database();
-  const slug = t => t.name.toLowerCase().replace(/[^a-z0-9]/g,"");
+  const slug = t => t.name.toLowerCase().replace(/[^a-z0-9]/g,"").replace("velvetharriers","valvetharriers");
   const fail = () => msg("Firebase error. Check the setup.");
   const enter = login, save = persist, adminBid = placeBid;
   let lastBid = null, synced = "";
