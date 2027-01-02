@@ -2612,4 +2612,32 @@ body button.btn.green{background:rgba(120,190,40,.6)!important}
 body button.btn.red{background:rgba(255,45,117,.6)!important}
 body div[style*="position: fixed"]>.card{background:rgba(22,20,40,.95)}
 </style>
+<!-- LOGO SLIDESHOW BACKGROUND -->
+<style>
+#bgShow{position:fixed;inset:0;z-index:-1;pointer-events:none;overflow:hidden}
+#bgShow img{position:absolute;top:50%;left:50%;width:min(80vmin,700px);height:min(80vmin,700px);object-fit:contain;opacity:0;transform:translate(-50%,-50%) scale(.85);transition:opacity 1.5s,transform 6s;-webkit-mask-image:radial-gradient(circle,#000 55%,transparent 71%);mask-image:radial-gradient(circle,#000 55%,transparent 71%)}
+#bgShow img.on{opacity:.16;transform:translate(-50%,-50%) scale(1)}
+</style>
+<script>
+(function(){
+  const box=document.createElement("div");box.id="bgShow";box.setAttribute("aria-hidden","true");
+  document.body.prepend(box);
+  const imgs=[new Image(),new Image()];imgs.forEach(i=>{i.alt="";box.appendChild(i)});
+  const broken=new Set();let n=0,front=0;
+  const list=()=>["sotplogo.png"].concat(db.teams.map(t=>t.logo||t.name.toLowerCase().replace(/[^a-z0-9]/g,"")+".png")).filter(x=>!broken.has(x));
+  function next(){
+    const all=list();
+    if(!all.length)return;
+    const src=all[n++%all.length],probe=new Image();
+    probe.onload=()=>{
+      const back=1-front;
+      imgs[back].src=src;imgs[back].classList.add("on");imgs[front].classList.remove("on");front=back;
+    };
+    probe.onerror=()=>{broken.add(src);next()};
+    probe.src=src;
+  }
+  next();
+  setInterval(()=>{if(!document.hidden)next()},5000);
+})();
+</script>
 </body></html>
