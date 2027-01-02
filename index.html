@@ -1185,7 +1185,10 @@ window.deselectPlayer=function(){
       const t=teamBy(id);
       return '<div class="fxr-side'+(k?' away':'')+'">'+logo(t)+'<div class="fxr-name"><b>'+esc(t?.name||"—")+'</b><span>'+esc(m.label)+' | Match '+nth(m)+'</span></div></div>';
     };
-    return '<div class="fxr">'+side(m.a,0)+'<div class="fxr-mid"><b>'+(played?wins(m,0)+' - '+wins(m,1):esc(String(timeOf(0)).split("-")[0]))+'</b><span>'+esc(dates(m)[0]||"Date TBA")+'</span><small>'+status+'</small></div>'+side(m.b,1)+'</div>';
+    // draw holei date er jagay LIVE, sob score hole abar date
+    const live=m.pairs?.length&&!full(m)?'<em class="fx-live">LIVE</em>':"",date=esc(dates(m)[0]||"Date TBA");
+    const mid=played?'<b>'+wins(m,0)+' - '+wins(m,1)+'</b>'+(live||'<span>'+date+'</span>'):(live||'<b>'+date+'</b>');
+    return '<div class="fxr">'+side(m.a,0)+'<div class="fxr-mid">'+mid+'<small>'+status+'</small></div>'+side(m.b,1)+'</div>';
   };
   const state=(m,idle)=>full(m)?(winner([m])?tn(winner([m]))+" won":"Draw"):idle;
   const card=m=>'<div class="item fxt '+(full(m)?"m-done":"m-open")+'">'+
@@ -1282,9 +1285,10 @@ window.deselectPlayer=function(){
   const ms=()=>db.ms||{};
   const timeOf=k=>(ms().times||[])[k]||sessions[k][2];
   const autoDate=(m,plus)=>{
-    const day=/^Matchday (\d+)/.exec(m.label),start=ms().start;
-    if(!day||!start)return "";
-    const d=new Date(start+"T00:00:00Z");d.setUTCDate(d.getUTCDate()+Number(day[1])-1+plus);
+    // admin er deya date age, na thakle Matchday 1 theke hisab
+    const own=ms().days?.[m.label],day=/^Matchday (\d+)/.exec(m.label),start=own||ms().start;
+    if(!start||(!own&&!day))return "";
+    const d=new Date(start+"T00:00:00Z");d.setUTCDate(d.getUTCDate()+(own?0:Number(day[1])-1)+plus);
     return d.toLocaleDateString("en-US",{month:"short",day:"numeric",timeZone:"UTC"});
   };
   const dates=m=>[m.date||autoDate(m,0),m.date2||autoDate(m,1)];
@@ -1295,7 +1299,9 @@ window.deselectPlayer=function(){
   window.matchSettings=function(){
     if(!adminOnly())return;
     const css="width:100%;padding:8px;background:#0b0819;color:var(--txt);border:1px solid var(--line);font:inherit";
-    const F=[["start","MATCHDAY 1 DATE","date",ms().start],["t0","STAR TIME","text",timeOf(0)],["t1","MIDNIGHT TIME","text",timeOf(1)],["t2","NON-STAR TIME","text",timeOf(2)],["ref","REFEREE","text",ms().ref],["asst","ASSISTANT","text",ms().asst]];
+    const F=[["start","FIRST DATE (AUTO FOR EMPTY MATCHDAYS)","date",ms().start],["t0","STAR TIME","text",timeOf(0)],["t1","MIDNIGHT TIME","text",timeOf(1)],["t2","NON-STAR TIME","text",timeOf(2)],["ref","REFEREE","text",ms().ref],["asst","ASSISTANT","text",ms().asst]];
+    const labels=[...new Set(all().map(m=>m.label))];
+    labels.forEach((l,i)=>F.push(["d"+i,l.toUpperCase()+" DATE","date",ms().days?.[l]]));
     box.innerHTML='<div class="card" style="width:100%;max-width:460px;max-height:90vh;overflow:auto;padding:20px"><h3>MATCH SETTINGS</h3>'+
       F.map(f=>'<div class="field"><label>'+f[1]+'</label><input id="ms_'+f[0]+'" type="'+f[2]+'" style="'+css+'"></div>').join("")+
       '<button class="btn" id="msSave">SAVE</button> <button class="btn secondary" id="msNo">CANCEL</button></div>';
@@ -1304,7 +1310,8 @@ window.deselectPlayer=function(){
     $("msNo").onclick=()=>box.style.display="none";
     $("msSave").onclick=()=>{
       const v=id=>$("ms_"+id).value.trim();
-      db.ms={start:v("start"),times:[v("t0"),v("t1"),v("t2")],ref:v("ref"),asst:v("asst")};
+      const days=Object.fromEntries(labels.map((l,i)=>[l,v("d"+i)]).filter(x=>x[1]));
+      db.ms=Object.assign({},db.ms,{start:v("start"),times:[v("t0"),v("t1"),v("t2")],ref:v("ref"),asst:v("asst"),days});
       box.style.display="none";persist();msg("Match settings saved");
     };
   };
@@ -1551,7 +1558,7 @@ window.deselectPlayer=function(){
     const champ=winner(f.final||[]);
     const note=[1,2].map(k=>{const l=tie(f,k);if(!l.length||!l.every(full))return "";const w=winner(l);return "<div><b>Semi-final "+k+":</b> "+(w?tn(w)+" qualifies for the final":"Level on duels and goals. Pick the finalist manually.")+"</div>"}).join("");
     page.innerHTML=(champ?'<div class="card" style="padding:24px;margin-bottom:16px;text-align:center"><h3>🏆 CHAMPION</h3><div style="font-size:40px;font-weight:700;color:var(--gold)">'+tn(champ)+'</div></div>':"")+'<div class="fxnav">'+[["vs","VS"],["open","UNFINISHED"],["done","FINISHED"],["table","POINTS TABLE"],["stats","STATISTICS"]].map(([v,t])=>'<button class="tab" data-view="'+v+'">'+t+'</button>').join("")+'</div><div data-v="table">'+table()+'</div><div data-v="stats" id="fixStats"></div><div data-v="vs">'+
-      section("LEAGUE STAGE","30 Matches • Double Round Robin (Home & Away) • Top 4 qualify",f.league,admin?'<div><button class="btn" style="margin-top:8px" onclick="matchSettings()">MATCH SETTINGS (DATE, TIME, REFEREE)</button> '+(f.league?.length?'<b style="color:var(--lime)">🔒 Fixture locked</b> <button class="btn red" style="margin-top:8px" onclick="makeLeague(true)">REDRAW FIXTURE</button>':'<button class="btn green" style="margin-top:8px" onclick="makeLeague()">GENERATE RANDOM FIXTURE</button>')+(f.league?.length===15?' <button class="btn" style="margin-top:8px" onclick="addSecondLeg()">ADD SECOND LEG (KEEP SCORES)</button>':"")+'</div>':"")+
+      section("LEAGUE STAGE","30 Matches • Double Round Robin (Home & Away) • Top 4 qualify",f.league,admin?'<div><button class="btn" style="margin-top:8px" onclick="matchSettings()">MATCH SETTINGS (MATCHDAY DATES, TIME, REFEREE)</button> '+(f.league?.length?'<b style="color:var(--lime)">🔒 Fixture locked</b> <button class="btn red" style="margin-top:8px" onclick="makeLeague(true)">REDRAW FIXTURE</button>':'<button class="btn green" style="margin-top:8px" onclick="makeLeague()">GENERATE RANDOM FIXTURE</button>')+(f.league?.length===15?' <button class="btn" style="margin-top:8px" onclick="addSecondLeg()">ADD SECOND LEG (KEEP SCORES)</button>':"")+'</div>':"")+
       section("SEMI-FINAL","2 Ties • 2 Legs Each • 4 Matches",f.semi,note+(admin&&!f.semi?.length?'<div>'+[1,2,3,4].map(i=>select("q"+i,keep["q"+i])).join("")+'<button class="btn" style="margin-top:6px" onclick="makeSemi()">CREATE SEMI-FINALS</button></div>':""))+
       section("🏆 GRAND FINAL","2 Teams • 1 Champion",f.final,admin&&!f.final?.length?'<div>'+[1,2].map(i=>select("f"+i,keep["f"+i])).join("")+'<button class="btn" style="margin-top:6px" onclick="makeFinal()">CREATE FINAL</button></div>':"")+'</div>';
     if(!page.dataset.view)page.dataset.view="vs";
@@ -2527,5 +2534,12 @@ body #tabs .tab{white-space:nowrap}
 .fxr-name span{font-size:8px;padding:4px;text-align:center;margin:0 5px}
 .fxr-mid b{font-size:20px}
 }
+</style>
+<!-- LIVE badge -->
+<style>
+.fx-live{display:inline-block;font-style:normal;font-weight:800;font-size:18px;letter-spacing:2px;color:#fff;background:#ff2d55;border-radius:5px;padding:4px 14px;animation:livepulse 1.2s ease-in-out infinite alternate}
+@keyframes livepulse{to{box-shadow:0 0 18px #ff2d55}}
+.fxr-mid b{font-size:32px}
+@media(max-width:800px){.fxr-mid b{font-size:18px}.fx-live{font-size:12px;padding:3px 8px}}
 </style>
 </body></html>
