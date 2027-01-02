@@ -852,8 +852,8 @@ window.deselectPlayer=function(){
   const box=document.createElement("div");
   box.style.cssText="display:none;position:fixed;inset:0;background:rgba(0,0,0,.8);z-index:50;align-items:center;justify-content:center;padding:16px";
   document.body.appendChild(box);
-  // SQUAD ROLE: Star 2, Midnight 3, Non-Star 2, ar kar upor key thakbe
-  const ROLES=[["Star ⭐",2],["Midnight 🌙",3],["Non-Star",2]];
+  // SQUAD ROLE: Star 2, Midnight 3, Late Night 2, ar kar upor key thakbe
+  const ROLES=[["Star ⭐",2],["Midnight 🌙",3],["Late Night",2]];
   const roleAt=i=>i<2?0:i<5?1:2;
   const keyNeed=side=>keySide.filter(k=>k===side).length; // home 4, away 3
   function rolePicker(tid,side,cur){
@@ -903,7 +903,7 @@ window.deselectPlayer=function(){
     };
     if(m.score&&!confirm("Redraw will erase this match score. Continue?"))return;
     if(squad(m.a).length<N||squad(m.b).length<N)return msg("Both teams need at least "+N+" players");
-    box.innerHTML='<div class="card" style="width:100%;max-width:560px;max-height:90vh;overflow:auto;padding:20px"><h3>STAR, MIDNIGHT, NON-STAR AND KEY</h3>'+col(0,m.a)+col(1,m.b)+'<button class="btn" id="dGo">RANDOM DRAW</button> <button class="btn secondary" id="dNo">CANCEL</button></div>';
+    box.innerHTML='<div class="card" style="width:100%;max-width:560px;max-height:90vh;overflow:auto;padding:20px"><h3>STAR, MIDNIGHT, LATE NIGHT AND KEY</h3>'+col(0,m.a)+col(1,m.b)+'<button class="btn" id="dGo">RANDOM DRAW</button> <button class="btn secondary" id="dNo">CANCEL</button></div>';
     box.style.display="flex";
     const pickers=[...box.querySelectorAll(".rp")];
     pickers.forEach(el=>{el.onchange=()=>readPicker(el);readPicker(el)});
@@ -911,7 +911,7 @@ window.deselectPlayer=function(){
     $("dGo").onclick=()=>{
       if(all().find(z=>z.id===id)?.pairs?.length)return msg("Lineup is locked");
       const [A,B]=pickers.map(readPicker);
-      if(!A.ok||!B.ok)return msg("Each team needs 2 Star, 3 Midnight and 2 Non-Star");
+      if(!A.ok||!B.ok)return msg("Each team needs 2 Star, 3 Midnight and 2 Late Night");
       const odd=A.keys.length!==keyNeed(0)||B.keys.length!==keyNeed(1);
       if(!confirm((odd?"Keys are not Home "+keyNeed(0)+" / Away "+keyNeed(1)+". ":"")+"Draw now? The lineup will be locked."))return;
       // nijer role er vitore random; ek duel e ekta key rakhar cheshta
@@ -1122,7 +1122,7 @@ window.deselectPlayer=function(){
     if(session.role!=="owner"||!m||!t||(m.a!==t.id&&m.b!==t.id)||m.pairs?.length||sent(id,t))return;
     if(squad(t.id).length<N)return msg("Your team needs at least "+N+" players");
     const side=m.a===t.id?0:1;
-    box.innerHTML='<div class="card" style="width:100%;max-width:480px;max-height:90vh;overflow:auto;padding:20px"><h3>'+tn(m.a)+' VS '+tn(m.b)+'</h3><small>'+esc(m.label)+' • Choose 2 Star, 3 Midnight, 2 Non-Star and tick '+keyNeed(side)+' keys. You cannot change them after submitting.</small><div style="margin:12px 0">'+
+    box.innerHTML='<div class="card" style="width:100%;max-width:480px;max-height:90vh;overflow:auto;padding:20px"><h3>'+tn(m.a)+' VS '+tn(m.b)+'</h3><small>'+esc(m.label)+' • Choose 2 Star, 3 Midnight, 2 Late Night and tick '+keyNeed(side)+' keys. You cannot change them after submitting.</small><div style="margin:12px 0">'+
       rolePicker(t.id,side,null)+'</div><button class="btn green" id="sqGo">SUBMIT</button> <button class="btn secondary" id="dNo">CANCEL</button></div>';
     box.style.display="flex";
     const picker=box.querySelector(".rp");
@@ -1325,7 +1325,7 @@ window.deselectPlayer=function(){
     const x=winner(tie(f,1)),y=winner(tie(f,2));
     if(x&&y&&!played(f.final)&&!(f.final?.[0]?.a===x&&f.final[0].b===y))f.final=[match(x,y,"Grand Final")];
   }
-  const sessions=[["𝗦𝘁𝗮𝗿",[0,1],"10:20pm-10:30pm"],["𝗠𝗶𝗱𝗻𝗶𝗴𝗵𝘁",[2,3,4],"11:20pm-11:30pm"],["𝗡𝗼𝗻-𝗦𝘁𝗮𝗿",[5,6],"12:20am-12:30am"]];
+  const sessions=[["𝗦𝘁𝗮𝗿",[0,1],"10:20pm-10:30pm"],["𝗠𝗶𝗱𝗻𝗶𝗴𝗵𝘁",[2,3,4],"11:20pm-11:30pm"],["𝗟𝗮𝘁𝗲 𝗡𝗶𝗴𝗵𝘁",[5,6],"12:20am-12:30am"]];
   const fancy=n=>String(n).toUpperCase().replace(/[A-Z]/g,c=>String.fromCodePoint(0x1D400+c.charCodeAt(0)-65));
   const short=n=>{const w=String(n).toUpperCase().split(/\s+/);const t=w.length>1?w.map(x=>x[0]).join(""):w[0].slice(0,3);return t.replace(/[A-Z]/g,c=>String.fromCodePoint(0x1F170+c.charCodeAt(0)-65))};
   const keySide=[1,0,1,0,0,1,0]; // 0 = home (4 key), 1 = away (3 key)
@@ -1348,7 +1348,7 @@ window.deselectPlayer=function(){
   window.matchSettings=function(){
     if(!adminOnly())return;
     const css="width:100%;padding:8px;background:#0b0819;color:var(--txt);border:1px solid var(--line);font:inherit";
-    const F=[["start","FIRST DATE (AUTO FOR EMPTY MATCHDAYS)","date",ms().start],["t0","STAR TIME","text",timeOf(0)],["t1","MIDNIGHT TIME","text",timeOf(1)],["t2","NON-STAR TIME","text",timeOf(2)],["ref","REFEREE","text",ms().ref],["asst","ASSISTANT","text",ms().asst]];
+    const F=[["start","FIRST DATE (AUTO FOR EMPTY MATCHDAYS)","date",ms().start],["t0","STAR TIME","text",timeOf(0)],["t1","MIDNIGHT TIME","text",timeOf(1)],["t2","LATE NIGHT TIME","text",timeOf(2)],["ref","REFEREE","text",ms().ref],["asst","ASSISTANT","text",ms().asst]];
     const labels=[...new Set(all().map(m=>m.label))];
     labels.forEach((l,i)=>F.push(["d"+i,l.toUpperCase()+" DATE","date",ms().days?.[l]]));
     box.innerHTML='<div class="card" style="width:100%;max-width:460px;max-height:90vh;overflow:auto;padding:20px"><h3>MATCH SETTINGS</h3>'+
@@ -1390,7 +1390,7 @@ window.deselectPlayer=function(){
     const m=all().find(x=>x.id===id),admin=session.role==="admin";
     const css="width:100%;padding:8px;background:#0b0819;color:var(--txt);border:1px solid var(--line);font:inherit";
     box.innerHTML='<div class="card" style="width:100%;max-width:560px;max-height:90vh;overflow:auto;padding:20px"><h3>MATCH CARD</h3>'+
-      (admin?'<div class="field"><label>DATE (STAR & MIDNIGHT)</label><input id="mDate" style="'+css+'"></div><div class="field"><label>NON-STAR DATE</label><input id="mDate2" style="'+css+'"></div><div class="field"><label>REFEREE</label><input id="mRef" style="'+css+'"></div><div class="field"><label>ASSISTANT</label><input id="mAsst" style="'+css+'"></div>':"")+
+      (admin?'<div class="field"><label>DATE (STAR & MIDNIGHT)</label><input id="mDate" style="'+css+'"></div><div class="field"><label>LATE NIGHT DATE</label><input id="mDate2" style="'+css+'"></div><div class="field"><label>REFEREE</label><input id="mRef" style="'+css+'"></div><div class="field"><label>ASSISTANT</label><input id="mAsst" style="'+css+'"></div>':"")+
       '<textarea id="mText" rows="18" style="'+css+';margin:10px 0"></textarea><button class="btn" id="mCopy">COPY</button> <button class="btn secondary" id="mClose">CLOSE</button></div>';
     box.style.display="flex";
     const F=[["mDate","date"],["mDate2","date2"],["mRef","ref"],["mAsst","asst"]];
@@ -1435,7 +1435,7 @@ window.deselectPlayer=function(){
     view.innerHTML='<div class="lu"><button class="btn secondary" onclick="closeLineup()">← BACK</button> <button class="btn" onclick="matchCard(\''+m.id+'\')">COPY LINEUP TEXT</button>'+(session.role==="owner"&&(m.a===session.team||m.b===session.team)&&pending(m,teamBy(session.team)).length?' <button class="btn green" onclick="submitScore(\''+m.id+'\')">SUBMIT SCORE</button>':"")+((session.role==="admin"||(session.role==="owner"&&(m.a===session.team||m.b===session.team)))&&!full(m)?' <button class="btn green" onclick="subSwap(\''+m.id+'\')">SUB / SWAP</button>':"")+
       '<div class="lu-top"><div>'+logo(A)+'<small>'+tn(m.a)+'</small><small style="color:var(--cyan)">HOME</small></div><div><small>'+esc(m.date||m.label)+'</small><b class="lu-score">'+wins(m,0)+' - '+wins(m,1)+'</b><small>'+(full(m)?"✅ FINISHED":played+' of '+m.pairs.length+' played')+'</small></div><div>'+logo(B)+'<small>'+tn(m.b)+'</small><small>AWAY</small></div></div>'+
       '<h4>Captain 💎</h4><div class="lu-row"><span class="r">'+esc(A?.owner||"—")+'</span>'+face(captain(A),A?.owner,"","C")+'<b class="lu-vs">|</b>'+face(captain(B),B?.owner,"","C")+'<span>'+esc(B?.owner||"—")+'</span></div>'+
-      [["Star ⭐",[0,1]],["Midnight 🌙",[2,3,4]],["Non-Star",[5,6]]].map(([n,idx])=>'<h4>'+n+'</h4>'+idx.map(row).join("")).join("")+'</div>';
+      [["Star ⭐",[0,1]],["Midnight 🌙",[2,3,4]],["Late Night",[5,6]]].map(([n,idx])=>'<h4>'+n+'</h4>'+idx.map(row).join("")).join("")+'</div>';
     view.style.display="block";
   }
   window.viewLineup=id=>{open=id;showLineup();view.scrollTop=0};
