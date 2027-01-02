@@ -2105,4 +2105,71 @@ window.deselectPlayer=function(){
 #fixPage[data-view=open] [data-v=vs] .list:not(:has(.m-open))::after{content:"No unfinished matches.";color:var(--muted)}
 #fixPage[data-view=done] [data-v=vs] .list:not(:has(.m-done))::after{content:"No finished matches.";color:var(--muted)}
 </style>
+<style>
+#plFilter{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+#plFilter :is(input,select){flex:1;min-width:140px;padding:10px;border-radius:6px;border:1px solid var(--line);background:#0b0819;color:var(--txt);font:inherit}
+#ticker{overflow:hidden;white-space:nowrap;border:1px solid var(--line);border-radius:6px;background:#0e0a1f;margin-bottom:14px;padding:8px 0;font-weight:700}
+#ticker span{display:inline-block;padding-left:100%;animation:tick-run 22s linear infinite}
+@keyframes tick-run{to{transform:translateX(-100%)}}
+.is-live #auctionStatus::after{content:"";display:inline-block;width:18px;height:11px;margin-left:8px;background:repeating-linear-gradient(90deg,var(--red) 0 3px,transparent 3px 6px);transform-origin:bottom;animation:eq .5s ease-in-out infinite alternate}
+@keyframes eq{from{transform:scaleY(.25)}}
+.is-live #auctionStatus::before{animation:ping 1s ease-out infinite}
+@keyframes ping{from{box-shadow:0 0 0 0 #ff3d7f}to{box-shadow:0 0 0 10px #ff3d7f00}}
+.is-live #activePhoto{position:relative}
+.is-live #activePhoto::after{content:"";position:absolute;left:0;right:0;height:30%;background:linear-gradient(transparent,#22e4ff66,transparent);animation:scan 1.8s linear infinite;pointer-events:none}
+@keyframes scan{from{top:-30%}to{top:100%}}
+.is-live #activeBid{display:inline-block;animation:beat 1s ease-in-out infinite}
+@keyframes beat{50%{transform:scale(1.12);text-shadow:0 0 22px var(--lime)}}
+.stat strong.pop{animation:pop .5s ease-out}
+#playersTable tr{animation:slidein .35s ease-out}
+@keyframes slidein{from{opacity:0;transform:translateX(-18px)}}
+</style>
+<script>
+// PLAYERS: search + team select, ar live ticker
+(function(){
+  const bar=document.createElement("div");
+  bar.id="plFilter";
+  bar.innerHTML='<input type="search" placeholder="Search player or rank" aria-label="Search player or rank"><select aria-label="Select team"></select>';
+  document.querySelector("#playersPage .tablewrap").before(bar);
+  const [search,team]=bar.children, body=$("playersTable");
+  const empty=document.createElement("div");
+  empty.className="empty";empty.textContent="No players found.";
+  body.closest(".tablewrap").after(empty);
+  let names="";
+  function filter(){
+    const list=db.teams.map(t=>t.name);
+    if(list.join("|")!==names){
+      names=list.join("|");
+      const keep=team.value;
+      team.replaceChildren(new Option("All teams",""),...list.map(n=>new Option(n,n)),new Option("No team","—"));
+      team.value=list.includes(keep)||keep==="—"?keep:"";
+    }
+    const q=search.value.trim().toLowerCase();let found=0;
+    [...body.rows].forEach(r=>{
+      const ok=(r.cells[0].textContent+" "+r.cells[2].textContent).toLowerCase().includes(q)&&(!team.value||r.cells[5].textContent.trim()===team.value);
+      r.style.display=ok?"":"none";if(ok)found++;
+    });
+    empty.style.display=found?"none":"";
+  }
+  search.oninput=team.onchange=filter;
+  new MutationObserver(filter).observe(body,{childList:true});
+
+  const ticker=document.createElement("div");
+  ticker.id="ticker";ticker.appendChild(document.createElement("span"));
+  $("appView").prepend(ticker);
+  let last="";
+  const draw=render;
+  render=function(){
+    const before=[...document.querySelectorAll(".stat strong")].map(e=>e.textContent);
+    draw();
+    if(!session.role)return;
+    filter();
+    document.body.classList.toggle("is-live",!!current());
+    document.querySelectorAll(".stat strong").forEach((e,i)=>{if(e.textContent!==before[i]){e.classList.remove("pop");void e.offsetWidth;e.classList.add("pop")}});
+    const text=db.history.slice(0,6).map(h=>"⚡ "+h.player+": "+h.detail+(h.price?" ("+cash(h.price)+")":"")).join("      ")||"⚽ Welcome to the SOTP auction";
+    if(text!==last){last=text;ticker.firstChild.textContent=text}
+  };
+  render();
+})();
+</script>
 </body></html>
