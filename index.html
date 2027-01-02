@@ -2172,4 +2172,57 @@ window.deselectPlayer=function(){
   render();
 })();
 </script>
+<style>
+#settingsPage .layout{display:flex;flex-direction:column;gap:10px;max-width:720px;margin:auto}
+#settingsPage .card{margin:0}
+#settingsPage .card>.head{margin:0;cursor:pointer;justify-content:flex-start;gap:12px;min-height:40px}
+#settingsPage .card>.head>i{font-style:normal;font-size:22px}
+#settingsPage .card>.head>div{flex:1}
+#settingsPage .card>.head small{display:block;color:var(--muted);font-size:11px;margin-top:3px}
+#settingsPage .card>.head::after{content:"+";font-size:24px;color:var(--cyan)}
+#settingsPage .card.open{border-color:var(--cyan)}
+#settingsPage .card.open>.head{margin-bottom:16px}
+#settingsPage .card.open>.head::after{content:"−"}
+#settingsPage .card:not(.open)>:not(.head){display:none!important}
+#settingsPage .card .btn{min-height:40px}
+</style>
+<script>
+// ADMIN SETTINGS: gochano list, ekbare ekta box khola thake
+(function(){
+  const layout=document.querySelector("#settingsPage .layout");
+  const danger=document.createElement("div");
+  danger.className="card";danger.innerHTML='<div class="head"><h3>RESET DATA</h3></div>';
+  layout.appendChild(danger);
+  ["resetTrial()","resetAll()"].forEach(f=>{const b=layout.querySelector('[onclick="'+f+'"]');b.style.margin="0 8px 8px 0";danger.appendChild(b)});
+  layout.querySelector("hr")?.remove();
+  $("bidIncrement").closest(".field").style.display="none";
+  const backup=layout.querySelector('[onclick="exportData()"]').closest(".card");
+  const imp=document.createElement("button");
+  imp.className="btn secondary";imp.textContent="IMPORT BACKUP";imp.style.marginLeft="8px";
+  imp.onclick=()=>$("importFile").click();
+  backup.appendChild(imp);
+  const info={
+    "TOURNAMENT SETTINGS":["🏆","Tournament name"],
+    "SQUAD SIZE":["👥","Minimum and maximum players per team"],
+    "PLAYER MANAGEMENT":["🔁","Transfer, exchange, add or delete players"],
+    "REFEREE ACCESS":["🧑‍⚖️","Choose what the referee can do"],
+    "TAB ORDER":["↕️","Move tabs up or down"],
+    "HEADER & BANNER":["🖼️","Website name, slogan, title and logo"],
+    "BACKUP & DATA":["💾","Download or restore your data"],
+    "RESET DATA":["⚠️","Clear the auction or delete everything"]
+  };
+  const order=Object.keys(info);
+  [...layout.children].forEach(c=>{
+    const head=c.querySelector(".head"),h=head.querySelector("h3"),key=h.textContent,[icon,text]=info[key]||["⚙️",""];
+    const i=document.createElement("i"),wrap=document.createElement("div"),small=document.createElement("small");
+    i.textContent=icon;small.textContent=text;wrap.append(h,small);
+    head.replaceChildren(i,wrap);
+    head.tabIndex=0;head.setAttribute("role","button");
+    c.style.order=order.indexOf(key);
+    const toggle=()=>{const open=!c.classList.contains("open");[...layout.children].forEach(x=>x.classList.remove("open"));c.classList.toggle("open",open);if(open)c.scrollIntoView({block:"nearest",behavior:"smooth"})};
+    head.onclick=toggle;
+    head.onkeydown=e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();toggle()}};
+  });
+})();
+</script>
 </body></html>
