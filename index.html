@@ -1454,9 +1454,12 @@ window.deselectPlayer=function(){
       if(k<0||!g)return;
       r.p++;r.f+=g[k];r.a+=g[1-k];r[g[k]>g[1-k]?"w":g[k]<g[1-k]?"l":"d"]++;
     }));
-    return '<div class="item" style="justify-content:flex-start;align-items:flex-start;gap:14px">'+face(p.photo,p.name,"","")+
-      '<div><strong style="font-size:14px">'+esc(p.name)+'</strong><small>COBEG Rank: '+esc(p.pos)+'</small><small class="pid" style="white-space:pre-line">UID: '+esc(window.pinfo?.["p"+p.id]?.uid||db.info?.["p"+p.id]?.uid||"—")+'\nDevice: '+esc(window.pinfo?.["p"+p.id]?.device||db.info?.["p"+p.id]?.device||"—")+'</small><small>Team: '+(t?esc(t.name):"—")+'</small><small>'+(p.status==="sold"?"Sold • "+cash(p.bid):esc(p.status.toUpperCase())+" • Base "+cash(p.base))+'</small>'+
-      '<small style="color:var(--cyan)">Played '+r.p+' • Won '+r.w+' • Draw '+r.d+' • Lost '+r.l+'</small><small style="color:var(--cyan)">Goals '+r.f+' • Conceded '+r.a+'</small></div></div>';
+    const v=window.pinfo?.["p"+p.id]||db.info?.["p"+p.id]||{};
+    const chip=(label,val)=>'<div class="pc-id"><span><small>'+label+'</small><b>'+esc(val||"Not added")+'</b></span>'+(val?'<button type="button" data-copy="'+esc(val)+'">Copy</button>':'')+'</div>';
+    const cell=(label,n)=>'<span><b>'+n+'</b><small>'+label+'</small></span>';
+    return '<div class="pc"><div class="pc-top">'+face(p.photo,p.name,"","")+'<div><strong>'+esc(p.name)+'</strong><small>'+(t?esc(t.name):"No team")+' • Rank '+esc(p.pos)+'</small><em>'+(p.status==="sold"?"Sold "+cash(p.bid):esc(p.status.toUpperCase())+" • Base "+cash(p.base))+'</em></div></div>'+
+      chip("USER ID",v.uid)+chip("DEVICE",v.device)+
+      '<div class="pc-stats">'+cell("Played",r.p)+cell("Won",r.w)+cell("Draw",r.d)+cell("Lost",r.l)+cell("Goals",r.f)+cell("Conceded",r.a)+'</div></div>';
   }
   function playerPanel(host){
     host.innerHTML='<div class="card" style="padding:16px"><h3>PLAYER DETAILS</h3><input type="search" placeholder="Search player, team or rank" style="width:100%;padding:10px;margin:8px 0 12px;border-radius:6px;border:1px solid var(--line);background:var(--panel);color:var(--txt);font:inherit"><select style="width:100%;padding:10px;margin:0 0 12px;border-radius:6px;border:1px solid var(--line);background:var(--panel);color:var(--txt);font:inherit"></select><div class="pgrid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px"></div></div>';
@@ -1850,16 +1853,6 @@ window.deselectPlayer=function(){
     if(session.ref) $("roleLabel").textContent = "REFEREE" + (perms.name ? " • " + perms.name : "");
   }
 
-  function details(info){
-    document.querySelectorAll("#detailPage .item strong, #publicFix .item strong").forEach(el => {
-      const p = db.players.find(x => x.name === el.textContent), line = el.parentNode.querySelector(".pid");
-      if(!p || !line) return;
-      const v = info["p" + p.id] || {};
-      const text = "UID: " + (v.uid || "—") + "\nDevice: " + (v.device || "—");
-      if(line.textContent !== text) line.textContent = text;
-    });
-  }
-
   const wait = setInterval(() => {
     if(!window.liveMode || !window.firebase || !firebase.apps.length) return;
     clearInterval(wait);
@@ -1908,7 +1901,6 @@ window.deselectPlayer=function(){
       data.ref("perms").set(value).then(() => msg("Referee access saved")).catch(() => msg("Publish the new Firebase rules"));
     };
     setInterval(() => {
-      details(info);
       if(session.role !== "admin" || (session.ref && !perms.run)) return;
       const owners = {};
       db.players.forEach(p => { const t = teamBy(p.team); if(t) owners["p" + p.id] = slug(t.name); });
@@ -1962,26 +1954,42 @@ window.deselectPlayer=function(){
     });
     return Object.values(all);
   }
-  const box=(title,lines)=>'<div class="card" style="margin:0"><h3>'+title+'</h3>'+(lines.join("")||'<span class="muted">No data yet.</span>')+'</div>';
-  const line=(i,name,value)=>'<div class="item" style="margin-bottom:6px"><span>'+(i+1)+'. '+name+'</span><b style="color:var(--gold)">'+value+'</b></div>';
+  const opened=new Set();
+  const avatar=id=>{
+    const p=player(id),t=teamBy(p?.team),logo=t&&(t.logo||t.name.toLowerCase().replace(/[^a-z0-9]/g,"")+".png");
+    return '<span class="st-av"><span class="lu-pic">'+(p?.photo?'<img src="'+esc(p.photo)+'" alt="" onerror="this.parentNode.textContent=\'⚽\'">':esc(pname(id)[0]))+'</span>'+(logo?'<img class="st-badge" src="'+esc(logo)+'" alt="" onerror="this.remove()">':'')+'</span>';
+  };
+  const section=(key,title,items)=>{
+    const all=opened.has(key);
+    const rows=items.slice(0,all?items.length:5).map((x,i)=>'<div class="st-row'+(i?'':' first')+'"><i>'+(i?i+1:'#1')+'</i>'+avatar(x.id)+'<div><b>'+esc(pname(x.id))+'</b><small>'+esc(x.sub)+'</small></div><strong>'+x.value+'</strong></div>').join("");
+    return '<section class="st"><header><h3>'+title+'</h3>'+(items.length>5?'<button type="button" data-more="'+key+'">'+(all?"Show less":"View all")+'</button>':'')+'</header><div class="st-box">'+(rows||'<div class="empty">No data yet.</div>')+'</div></section>';
+  };
+  const teamOf=id=>teamBy(player(id)?.team)?.name||"No team";
   function html(){
     const list=stats();
-    const top=(title,key)=>box(title,list.filter(r=>r[key]).sort((a,b)=>b[key]-a[key]||a.p-b.p).slice(0,5).map((r,i)=>line(i,esc(pname(r.id)),r[key])));
-    const single=matches().flatMap(duels).filter(d=>d.f>d.a).sort(better).slice(0,5);
-    return '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;margin-bottom:12px">'+
-      top("⭐ TOP PERFORMANCE","pts")+
-      box("🔥 BEST INDIVIDUAL PERFORMANCE",single.map((d,i)=>line(i,esc(pname(d.id))+" vs "+esc(pname(d.vs)),d.f+"-"+d.a)))+
-      top("🏆 MOST WINS","w")+top("⚽ MOST GOALS","g")+top("🎖 MOST MOTM","motm")+top("🎩 MOST HAT-TRICKS","hat")+top("👑 MOST DOUBLE HAT-TRICKS","dhat")+top("🧤 MOST CLEAN SHEETS","cs")+
-      '</div><div class="card">'+
-      '<p class="notice">Points: goal 1, win 3, draw 1, clean sheet 1, MOTM 2. Hat-trick: 3 to 5 goals. Double hat-trick: 6 or more.</p></div>';
+    const top=(title,key)=>section(key,title,list.filter(r=>r[key]).sort((a,b)=>b[key]-a[key]||a.p-b.p).map(r=>({id:r.id,sub:teamOf(r.id),value:r[key]})));
+    const single=matches().flatMap(duels).filter(d=>d.f>d.a).sort(better).map(d=>({id:d.id,sub:"vs "+pname(d.vs),value:d.f+"-"+d.a}));
+    return '<div class="st-grid">'+top("Top Performers","pts")+top("Most Goals","g")+top("Most MOTM Awards","motm")+top("Most Hat-tricks","hat")+top("Most Wins","w")+top("Most Clean Sheets","cs")+top("Most Double Hat-tricks","dhat")+section("single","Best Individual Performance",single)+
+      '</div><p class="notice">Points: goal 1, win 3, draw 1, clean sheet 1, MOTM 2. Hat-trick: 3 to 5 goals. Double hat-trick: 6 or more.</p>';
   }
   let shown="";
   function update(){
     const h=html();
     if(h!==shown){shown=h;pub.innerHTML=h}
     const own=$("fixStats");
-    if(own&&own.dataset.done!=="1"||own&&own.last!==h){own.innerHTML=h;own.last=h;own.dataset.done="1"}
+    if(own&&own.last!==h){own.innerHTML=h;own.last=h}
   }
+  document.addEventListener("click",e=>{
+    const more=e.target.closest("[data-more]"),copy=e.target.closest("[data-copy]");
+    if(more){const k=more.dataset.more;opened.has(k)?opened.delete(k):opened.add(k);update()}
+    if(copy&&navigator.clipboard)navigator.clipboard.writeText(copy.dataset.copy).then(()=>msg("Copied"),()=>msg("Could not copy"));
+  });
+  document.addEventListener("load",e=>{
+    const i=e.target;
+    if(i.tagName==="IMG"&&i.closest(".st-av")&&!i.classList.contains("st-badge"))i.classList.toggle("lu-card",Math.abs(i.naturalWidth/i.naturalHeight-1638/2048)<0.005);
+  },true);
+  const draw=render;
+  render=function(){draw();update()};
   setInterval(update,1000);
   update();
 })();
@@ -2045,4 +2053,24 @@ window.deselectPlayer=function(){
   apply();
 })();
 </script>
+<style>
+.st-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(340px,100%),1fr));gap:24px 16px;align-items:start;margin-bottom:12px}
+.st header{all:unset;display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}
+.st h3{margin:0;font-size:18px}.st header button{background:none;border:0;color:var(--cyan);font-weight:700}
+.st-box{background:var(--panel);border:1px solid var(--line);border-radius:18px;overflow:hidden}
+.st-row{display:grid;grid-template-columns:24px 52px minmax(0,1fr) auto;align-items:center;gap:12px;padding:10px 16px}
+.st-row i{font-style:normal;font-weight:700;color:var(--muted)}.st-row b{display:block;font-size:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.st-row small{display:block;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.st-row strong{color:var(--cyan);font-size:18px;min-width:44px;text-align:center}
+.st-av{position:relative;width:52px;height:52px}.st-av .lu-pic{border:2px solid #fff3}.st-badge{position:absolute;right:-4px;bottom:-3px;width:22px;height:22px;object-fit:contain;border-radius:50%;background:#0b0819}
+.st-row.first{grid-template-columns:24px 72px minmax(0,1fr) auto;padding:18px 16px;background:linear-gradient(110deg,#33270a,#1c1606)}
+.first .st-av{width:72px;height:72px}.first i,.first b{color:var(--gold)}.first b{font-size:18px}.first small{color:#c9b478}
+.first strong{color:var(--gold);background:#ffc83d22;border-radius:12px;padding:8px 12px}
+.pc{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:14px;min-width:0}
+.pc-top{display:flex;gap:12px;align-items:center;margin-bottom:12px}.pc-top .lu-face{flex:none;width:72px;height:72px}.pc-top>div{min-width:0}
+.pc-top strong{display:block;font-size:16px}.pc-top small{display:block;color:var(--muted);margin:3px 0}.pc-top em{font-style:normal;font-weight:700;color:var(--lime);font-size:12px}
+.pc-id{display:flex;justify-content:space-between;align-items:center;gap:8px;background:#0b0819;border-radius:10px;padding:8px 10px;margin-bottom:6px}
+.pc-id small{display:block;color:var(--muted);font-size:9px}.pc-id b{overflow-wrap:anywhere;color:var(--cyan)}.pc-id button{background:none;border:1px solid var(--line);border-radius:6px;color:var(--txt);font-size:11px;padding:5px 10px}
+.pc-stats{display:grid;grid-template-columns:repeat(6,1fr);text-align:center;margin-top:10px}.pc-stats b{display:block;font-size:16px}.pc-stats small{color:var(--muted);font-size:9px}
+#tabs{position:sticky;top:0;z-index:15;background:var(--bg);padding-top:8px;scrollbar-width:none}#tabs::-webkit-scrollbar{display:none}
+</style>
 </body></html>
